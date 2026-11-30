@@ -96,6 +96,8 @@ export default function ZeitkontoAnsicht({ d, onDaten }: { d: AbwesenheitDaten; 
   const [monat, setMonat] = useState(() => monatPlus(heuteMonat(), -1));
   const [entwurf, setEntwurf] = useState<Eingaben>({});
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
+  const [ohne, setOhne] = useState<Set<string>>(new Set());
+  useEffect(() => setOhne(new Set()), [monat]);
   const [laeuft, setLaeuft] = useState(false);
   const [archiv, setArchiv] = useState<BerichtArchiv[] | null>(null);
   const [nurOffene, setNurOffene] = useState(false);
@@ -241,10 +243,11 @@ export default function ZeitkontoAnsicht({ d, onDaten }: { d: AbwesenheitDaten; 
   };
   const versendet = archiv?.find((b) => b.monat === monat);
   const nachtrag = versendet ? berichtNachtrag(versendet.gruppen, bericht) : [];
+  const nachtragMit = nachtrag.filter((z) => !ohne.has(z.email));
   const nachtragAusgeben = (art: 'laden' | 'drucken' | 'csv') => {
-    if (!versendet) return;
-    const fertig = art === 'csv' ? Promise.resolve(nachtragCsvLaden(nachtrag, monat)) : nachtragAusgabe(nachtrag, monat, e, versendet.erstellt, art);
-    fertig.then(() => void archivieren()).catch((x: Error) => setMeldung({ ok: false, text: `Nachtrag nicht erstellt: ${x.message}` }));
+    if (!versendet || !nachtragMit.length) return;
+    const fertig = art === 'csv' ? Promise.resolve(nachtragCsvLaden(nachtragMit, monat)) : nachtragAusgabe(nachtragMit, monat, e, versendet.erstellt, art);
+    fertig.then(() => { setOhne(new Set()); void archivieren(); }).catch((x: Error) => setMeldung({ ok: false, text: `Nachtrag nicht erstellt: ${x.message}` }));
   };
 
   const fertig = (p: Personal) => zk.eintraege.some((x) => x.email === p.email && x.monat === monat);
@@ -435,17 +438,24 @@ export default function ZeitkontoAnsicht({ d, onDaten }: { d: AbwesenheitDaten; 
             <b>⚠ Seit dem Bericht vom {standText(versendet.erstellt)} geändert: {nachtrag.length} Mitarbeiter</b>
             <ul className="klein">
               {nachtrag.map((z) => (
-                <li key={z.email}>
-                  {z.name}: {nachtragText(z)}
+                <li key={z.email} className={ohne.has(z.email) ? 'zk-nachtrag-ohne' : undefined}>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={!ohne.has(z.email)}
+                      onChange={() => setOhne((s) => { const n = new Set(s); if (!n.delete(z.email)) n.add(z.email); return n; })}
+                    />{' '}
+                    {z.name}: {nachtragText(z)}
+                  </label>
                 </li>
               ))}
             </ul>
             <div className="zk-aktionen">
-              <button className="knopf primaer" onClick={() => nachtragAusgeben('laden')}>⬇ Nachtrag-PDF</button>
-              <button className="knopf" onClick={() => nachtragAusgeben('drucken')}>🖨 Nachtrag drucken</button>
-              <button className="knopf" onClick={() => nachtragAusgeben('csv')}>⬇ Nachtrag-CSV</button>
+              <button className="knopf primaer" disabled={!nachtragMit.length} onClick={() => nachtragAusgeben('laden')}>⬇ Nachtrag-PDF</button>
+              <button className="knopf" disabled={!nachtragMit.length} onClick={() => nachtragAusgeben('drucken')}>🖨 Nachtrag drucken</button>
+              <button className="knopf" disabled={!nachtragMit.length} onClick={() => nachtragAusgeben('csv')}>⬇ Nachtrag-CSV</button>
             </div>
-            <p className="klein">Der Nachtrag enthält nur diese Mitarbeiter (bisher → neu). Danach gilt der aktuelle Stand als versendet.</p>
+            <p className="klein">Der Nachtrag enthält nur die angehakten Mitarbeiter (bisher → neu). Danach gilt der aktuelle Stand als versendet, auch für weggelassene.</p>
           </div>
         )}
         <div className="zk-einstellungen">

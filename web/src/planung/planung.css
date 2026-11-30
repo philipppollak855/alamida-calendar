@@ -674,7 +674,8 @@ button.kachel:hover { transform: translateY(-2px); border-color: var(--akzent); 
 .zk-tabelle .zk-zahl.geaendert { border-color: var(--akzent); }
 .zk-tabelle tr.zk-entwurf td:first-child .klein { color: var(--akzent); }
 .zk-nachtrag { margin: 0.8rem 0; padding: 0.7rem 0.8rem; border-radius: var(--radius, 10px); border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.1); display: grid; gap: 0.4rem; }
-.zk-nachtrag ul { margin: 0; padding-left: 1.1rem; }
+.zk-nachtrag ul { margin: 0; padding-left: 0; list-style: none; }
+.zk-nachtrag-ohne { opacity: 0.5; text-decoration: line-through; }
 .zk-briefpapier { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.8rem; color: var(--text-3); }
 @media (max-width: 760px) {
   .zk-tabelle thead { display: none; }
