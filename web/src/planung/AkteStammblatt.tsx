@@ -465,38 +465,7 @@ export function AkteReiter({
           ]}
         />
         <EditKarte icon="⏳" titel="Fristen" {...k} felder={[af('probezeitBis', 'Probezeit bis', 'date'), af('befristetBis', 'Befristet bis', 'date')]} />
-        <div className="akte-karte">
-          <div className="akte-karte-kopf">
-            <h4>
-              <span>📅</span> Dienstzeit & Urlaub
-            </h4>
-          </div>
-          <dl>
-            {(
-              [
-                ['Eintritt', tt(p.eintritt)],
-                ['Austritt', tt(p.austritt)],
-                [
-                  'Wochentage',
-                  p.tage
-                    .map((h, i) => (h ? `${'MoDiMiDoFrSaSo'.slice(i * 2, i * 2 + 2)} ${String(h).replace('.', ',')}` : ''))
-                    .filter(Boolean)
-                    .join(' · '),
-                ],
-                ['Vordienstjahre', p.vordienstjahre ? String(p.vordienstjahre) : ''],
-                ['Urlaubswochen', p.urlaubswochen ? String(p.urlaubswochen) : ''],
-              ] as [string, string][]
-            )
-              .filter(([, v]) => v)
-              .map(([l, v]) => (
-                <div key={l}>
-                  <dt>{l}</dt>
-                  <dd>{v}</dd>
-                </div>
-              ))}
-          </dl>
-          {darf && <p className="akte-leer">Ändern im Reiter ⚙ Verwaltung</p>}
-        </div>
+        <DienstzeitKarte {...k} />
       </div>
     );
   if (tab === 'kontakt')
@@ -551,6 +520,95 @@ export function AkteReiter({
         />
       )}
       <EditKarte icon="🗒" titel="Notizen" breit {...k} felder={[af('notiz', 'Notiz', 'lang')]} />
+    </div>
+  );
+}
+
+const WOCHENTAGE = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+const stdText = (h: number) => String(Math.round(h * 100) / 100).replace('.', ',');
+
+/** Dienstzeit: Stunden je Wochentag direkt in der Kachel bearbeitbar (nur Verwaltung). */
+function DienstzeitKarte({ p, darf, onDaten }: { p: Personal; darf: boolean; selbst?: boolean; onDaten: (x: AbwesenheitDaten) => void }) {
+  const [x, setX] = useState<string[] | null>(null);
+  const [laeuft, setLaeuft] = useState(false);
+  const [fehler, setFehler] = useState('');
+  const zahl = (v: string) => Number(v.replace(',', '.').trim() || 0);
+  const neu = x?.map(zahl);
+  const ungueltig = !!neu?.some((h) => !isFinite(h) || h < 0 || h > 24);
+  const summe = (neu ?? p.tage).reduce((a, h) => a + (isFinite(h) ? h : 0), 0);
+  return (
+    <div className={`akte-karte ${x ? 'edit' : ''}`}>
+      <div className="akte-karte-kopf">
+        <h4>
+          <span>📅</span> Dienstzeit & Urlaub
+        </h4>
+        {darf && !x && (
+          <button type="button" className="akte-stift" aria-label="Stunden je Wochentag bearbeiten" onClick={() => setX(WOCHENTAGE.map((_, i) => (p.tage[i] ? stdText(p.tage[i]) : '')))}>
+            ✎
+          </button>
+        )}
+      </div>
+      {x ? (
+        <>
+          <div className="akte-groessen akte-woche">
+            {WOCHENTAGE.map((t, i) => (
+              <label key={t}>
+                <small>{t}</small>
+                <input className="akte-inline" inputMode="decimal" value={x[i]} placeholder="0" onChange={(e) => setX(x.map((v, j) => (j === i ? e.target.value : v)))} />
+              </label>
+            ))}
+          </div>
+          <p className="akte-leer">{ungueltig ? 'Bitte 0 bis 24 Stunden je Tag' : `Summe ${stdText(summe)} h/Woche`}</p>
+          <div className="akte-karte-fuss">
+            {fehler && <span className="akte-fehler">{fehler}</span>}
+            <button type="button" className="knopf klein" onClick={() => (setX(null), setFehler(''))}>
+              Abbrechen
+            </button>
+            <button
+              type="button"
+              className="knopf klein primaer"
+              disabled={laeuft || ungueltig}
+              onClick={() => {
+                setLaeuft(true);
+                setFehler('');
+                personAendern(p.email, { tage: neu!.map((h) => Math.round(h * 100) / 100) })
+                  .then(onDaten)
+                  .then(() => setX(null))
+                  .catch((e: Error) => setFehler(e.message))
+                  .finally(() => setLaeuft(false));
+              }}
+            >
+              {laeuft ? '…' : '✓ Speichern'}
+            </button>
+          </div>
+        </>
+      ) : (
+        <dl>
+          {(
+            [
+              ['Eintritt', tt(p.eintritt)],
+              ['Austritt', tt(p.austritt)],
+              [
+                'Wochentage',
+                p.tage
+                  .map((h, i) => (h ? `${WOCHENTAGE[i]} ${stdText(h)}` : ''))
+                  .filter(Boolean)
+                  .join(' · '),
+              ],
+              ['Wochenstunden', summe ? `${stdText(summe)} h` : ''],
+              ['Vordienstjahre', p.vordienstjahre ? String(p.vordienstjahre) : ''],
+              ['Urlaubswochen', p.urlaubswochen ? String(p.urlaubswochen) : ''],
+            ] as [string, string][]
+          )
+            .filter(([, v]) => v)
+            .map(([l, v]) => (
+              <div key={l}>
+                <dt>{l}</dt>
+                <dd>{v}</dd>
+              </div>
+            ))}
+        </dl>
+      )}
     </div>
   );
 }
