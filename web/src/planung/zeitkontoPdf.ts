@@ -81,7 +81,6 @@ async function aufbauen(titel: string, hinweis: string, tabellen: Tabelle[]): Pr
           doc.setFontSize(gr);
           while (gr > 5.5 && doc.getTextWidth(t) > 129 / (BERICHT_SPALTEN.length - 2) - 2.6) doc.setFontSize((gr -= 0.25));
           c.cell.styles.fontSize = gr;
-          c.cell.styles.overflow = 'visible';
         }
       },
       didDrawCell: (c) => {
