@@ -1,5 +1,5 @@
 import type { Config } from '@netlify/functions';
-import { darfVerwalten, wartet } from '../../src/shared/abwesenheit';
+import { ARTEN, darfVerwalten, wartet } from '../../src/shared/abwesenheit';
 import { abwesendHeute, bereitschaftHeute, heuteText, ortszeit, termineHeute, type HeuteHinweis } from '../../src/shared/heute';
 import { darfKalender, darfSehen, sichtFuer } from '../../src/shared/rechte';
 import { terminSichtbar } from '../../src/shared/neuerTermin';
@@ -61,8 +61,10 @@ export default async (req: Request) => {
 
   const hinweise: HeuteHinweis[] = [];
   if (verwalter) {
-    const offen = abwesenheiten.filter(wartet).length;
-    if (offen) hinweise.push({ text: `${offen} offene${offen === 1 ? 'r' : ''} Urlaubsantr${offen === 1 ? 'ag' : 'äge'}`, ziel: `${origin}/abwesenheit` });
+    const offen = abwesenheiten.filter(wartet);
+    const n = offen.length;
+    const arten = [...new Set(offen.map((e) => ARTEN[e.art].label))].join(', ');
+    if (n) hinweise.push({ text: `${n} offene${n === 1 ? 'r' : ''} Antr${n === 1 ? 'ag' : 'äge'} (${arten})`, ziel: `${origin}/abwesenheit?antraege=1` });
   }
 
   const personen = a.konfig.benutzer.map((b) => ({ email: b.email.toLowerCase(), rollen: b.rollen }));

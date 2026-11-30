@@ -836,6 +836,81 @@ function TeamMonat({ d, onDaten }: { d: AbwesenheitDaten; onDaten: (x: Abwesenhe
   );
 }
 
+/** Wer sonst im Zeitraum des Antrags abwesend ist oder es beantragt hat. */
+function gleichzeitig(d: AbwesenheitDaten, e: Abwesenheit): Abwesenheit[] {
+  const ende = (x: Abwesenheit) => (x.offen || x.verlaengerung?.offen ? '9999-12-31' : x.verlaengerung?.bis ?? x.bis);
+  return d.eintraege.filter((x) => x.email !== e.email && x.status !== 'abgelehnt' && x.von <= ende(e) && ende(x) >= e.von);
+}
+
+/** Offener Antrag mit Genehmigen/Ablehnen, Warnung zu gleichzeitig Abwesenden und Schnelllinks. */
+function AntragKarte({ d, e, onDaten, setFehler }: { d: AbwesenheitDaten; e: Abwesenheit; onDaten: (x: AbwesenheitDaten) => void; setFehler: (x: string) => void }) {
+  const p = d.personal.find((x) => x.email === e.email);
+  const k = p ? urlaubskonto(p, d.eintraege, heute()) : null;
+  const andere = gleichzeitig(d, e);
+  const entscheiden = (status: 'genehmigt' | 'abgelehnt') => {
+    const grund = status === 'abgelehnt' ? prompt('Begründung (optional):') : '';
+    if (grund === null) return;
+    abwesenheitEntscheiden(e.id, status, grund || undefined).then(onDaten).catch((x: Error) => setFehler(x.message));
+  };
+  return (
+    <div className="ab-eintrag glas" style={{ borderLeftColor: ARTEN[e.art].farbe }}>
+      <div>
+        <b>
+          {ARTEN[e.art].symbol} {e.name || nameVon(d, e.email)} · {ARTEN[e.art].label}
+          {e.verlaengerung ? ' · Verlängerung' : ''}
+        </b>
+        <div className="klein">
+          {e.verlaengerung && `bisher ${zeitraumText(e)} → ${e.verlaengerung.offen ? 'bis auf Weiteres' : `neu bis ${datumKurz(e.verlaengerung.bis)}`} · `}
+          {!e.verlaengerung && zeitraumText(e)}
+          {p ? ` · ${e.art === 'urlaub' || e.art === 'pflege' ? tage(stundenVon(p, e), stundenJeTag(p)) : std(stundenVon(p, e))}` : ''}
+          {k && e.art === 'urlaub' ? ` · Rest ${tage(k.restGeplant, k.stundenProTag)}` : ''}
+        </div>
+        {e.notiz && <div className="klein">„{e.notiz}“</div>}
+        {andere.length > 0 && (
+          <div className="klein ab-konflikt">
+            ⚠ Gleichzeitig abwesend:{' '}
+            {andere.map((x) => `${x.name || nameVon(d, x.email)} (${ARTEN[x.art].label}${x.status === 'beantragt' ? ', beantragt' : ''}, ${zeitraumText(x)})`).join(' · ')}
+          </div>
+        )}
+        <div className="klein ab-links">
+          <a href={`/?tag=${e.von}`}>📅 Im Kalender</a>
+          <a href={`/abwesenheit?akte=${encodeURIComponent(e.email)}`}>👤 Personalakte</a>
+        </div>
+      </div>
+      <div className="ab-eintrag-rechts">
+        <button className="knopf primaer klein" onClick={() => entscheiden('genehmigt')}>Genehmigen</button>
+        <button className="knopf klein" onClick={() => entscheiden('abgelehnt')}>Ablehnen</button>
+      </div>
+    </div>
+  );
+}
+
+/** Popup aus dem Hub (?antraege=1): alle offenen Anträge zum direkten Entscheiden. */
+function AntraegeFenster({ d, onDaten, schliessen }: { d: AbwesenheitDaten; onDaten: (x: AbwesenheitDaten) => void; schliessen: () => void }) {
+  const [fehler, setFehler] = useState<string | null>(null);
+  const offen = d.eintraege.filter(wartet);
+  return (
+    <div className="modal-hintergrund" onClick={schliessen}>
+      <div className="modal ab-modal ab-antraege" role="dialog" aria-modal="true" onClick={(x) => x.stopPropagation()}>
+        <div className="modal-kopf" style={{ background: '#b45309' }}>
+          <div>
+            <div className="modal-kategorie">Zu entscheiden</div>
+            <h2>Offene Anträge ({offen.length})</h2>
+          </div>
+          <button className="modal-zu" onClick={schliessen} aria-label="Schließen">✕</button>
+        </div>
+        <div className="modal-inhalt">
+          {fehler && <div className="banner fehler">{fehler}</div>}
+          {offen.length === 0 && <p className="leer">Alles erledigt ✓</p>}
+          {offen.map((e) => (
+            <AntragKarte key={e.id} d={d} e={e} onDaten={onDaten} setFehler={setFehler} />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function Dashboard({ d, onDaten }: { d: AbwesenheitDaten; onDaten: (x: AbwesenheitDaten) => void }) {
   const bs = useBereitschaft(true);
   const [fehler, setFehler] = useState<string | null>(null);
@@ -854,12 +929,6 @@ function Dashboard({ d, onDaten }: { d: AbwesenheitDaten; onDaten: (x: Abwesenhe
     .filter((p) => (!p.austritt || p.austritt >= t) && !d.externe?.includes(p.email))
     .map((p) => ({ p, k: urlaubskonto(p, d.eintraege, t), krank: krankTageImJahr(p, d.eintraege, new Date().getFullYear()) }))
     .sort((a, b) => a.p.name.localeCompare(b.p.name));
-  const entscheiden = (e: Abwesenheit, status: 'genehmigt' | 'abgelehnt') => {
-    const grund = status === 'abgelehnt' ? prompt('Begründung (optional):') : '';
-    if (grund === null) return;
-    abwesenheitEntscheiden(e.id, status, grund || undefined).then(onDaten).catch((x: Error) => setFehler(x.message));
-  };
-
   return (
     <div className="ab-dashboard">
       {fehler && <div className="banner fehler">{fehler}</div>}
@@ -873,31 +942,9 @@ function Dashboard({ d, onDaten }: { d: AbwesenheitDaten; onDaten: (x: Abwesenhe
         <section className="glas admin-block">
           <h3>Offene Anträge</h3>
           {offen.length === 0 && <p className="leer">Alles erledigt ✓</p>}
-          {offen.map((e) => {
-            const p = d.personal.find((x) => x.email === e.email);
-            const k = p ? urlaubskonto(p, d.eintraege, t) : null;
-            return (
-              <div key={e.id} className="ab-eintrag glas" style={{ borderLeftColor: ARTEN[e.art].farbe }}>
-                <div>
-                  <b>
-                    {ARTEN[e.art].symbol} {e.name || nameVon(d, e.email)} · {ARTEN[e.art].label}
-                    {e.verlaengerung ? ' · Verlängerung' : ''}
-                  </b>
-                  <div className="klein">
-                    {e.verlaengerung && `bisher ${zeitraumText(e)} → ${e.verlaengerung.offen ? 'bis auf Weiteres' : `neu bis ${datumKurz(e.verlaengerung.bis)}`} · `}
-                    {!e.verlaengerung && zeitraumText(e)}
-                    {p ? ` · ${e.art === 'urlaub' || e.art === 'pflege' ? tage(stundenVon(p, e), stundenJeTag(p)) : std(stundenVon(p, e))}` : ''}
-                    {k && e.art === 'urlaub' ? ` · Rest ${tage(k.restGeplant, k.stundenProTag)}` : ''}
-                  </div>
-                  {e.notiz && <div className="klein">„{e.notiz}“</div>}
-                </div>
-                <div className="ab-eintrag-rechts">
-                  <button className="knopf primaer klein" onClick={() => entscheiden(e, 'genehmigt')}>Genehmigen</button>
-                  <button className="knopf klein" onClick={() => entscheiden(e, 'abgelehnt')}>Ablehnen</button>
-                </div>
-              </div>
-            );
-          })}
+          {offen.map((e) => (
+            <AntragKarte key={e.id} d={d} e={e} onDaten={onDaten} setFehler={setFehler} />
+          ))}
           {konflikte.length > 0 && (
             <>
               <h3>Konflikte mit der Bereitschaft</h3>
@@ -1631,6 +1678,11 @@ export default function AbwesenheitAnsicht({ aktiv }: { aktiv: boolean }) {
   // Aus dem Hub (Apps & Rechte → Mitarbeiter): ?akte=<E-Mail> öffnet direkt die Personalakte.
   const [akteZiel, setAkteZiel] = useState(() => new URLSearchParams(location.search).get('akte')?.toLowerCase() ?? null);
   const akteErledigt = useRef(false);
+  // Aus dem Hub (Hinweis „x offene Anträge“): ?antraege=1 öffnet das Entscheidungs-Fenster.
+  const [antraege, setAntraege] = useState(() => new URLSearchParams(location.search).get('antraege') === '1');
+  useEffect(() => {
+    if (antraege) history.replaceState(null, '', location.pathname);
+  }, [antraege]);
   const [meineAkte, setMeineAkte] = useState(false);
   const [meinZk, setMeinZk] = useState<ZeitkontoDaten | null>(null);
   useEffect(() => {
@@ -1709,6 +1761,7 @@ export default function AbwesenheitAnsicht({ aktiv }: { aktiv: boolean }) {
       {m === 'belege' && <BelegArchiv d={daten} onDaten={setDaten} />}
       {m === 'zeitkonto' && <ZeitkontoAnsicht d={daten} onDaten={setDaten} />}
       {m === 'personal' && <PersonalVerwaltung d={daten} onDaten={setDaten} start={akteZiel} />}
+      {antraege && daten.darfVerwalten && <AntraegeFenster d={daten} onDaten={setDaten} schliessen={() => setAntraege(false)} />}
       {ich && meineAkte && <PersonalAkte d={daten} p={ich} onDaten={setDaten} schliessen={() => setMeineAkte(false)} selbst={!daten.darfVerwalten} />}
     </section>
   );

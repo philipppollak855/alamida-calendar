@@ -514,6 +514,8 @@ button.kachel:hover { transform: translateY(-2px); border-color: var(--akzent); 
 .ab-summe td { background: none; color: var(--text-2); font-weight: 600; }
 .ab-summe td.warn { background: var(--warn); color: #000; }
 .ab-konflikt { color: var(--warn); margin: 0.3rem 0; }
+.ab-links { display: flex; gap: 0.8rem; flex-wrap: wrap; margin-top: 0.25rem; }
+.ab-antraege .modal-inhalt { display: grid; gap: 0.5rem; max-height: 70vh; overflow-y: auto; }
 .ab-rot { color: var(--warn); }
 .ab-stamm .feld { min-width: 0; margin-bottom: 0.25rem; }
 .ab-stamm td { vertical-align: top; }
