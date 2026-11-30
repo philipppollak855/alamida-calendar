@@ -1688,12 +1688,11 @@ export default function AbwesenheitAnsicht({ aktiv }: { aktiv: boolean }) {
               </span>
               <span>
                 <b>👤 Meine Personalakte</b>
-                <small>Ansehen und Kontakt, Notfallkontakt, Führerschein und Kleidergrößen selbst pflegen</small>
+                <small>{daten.darfVerwalten ? 'Ansehen und alles bearbeiten, auch Arbeitszeiten' : 'Ansehen und Kontakt, Notfallkontakt, Führerschein und Kleidergrößen selbst pflegen'}</small>
               </span>
               <span aria-hidden="true">›</span>
             </button>
           )}
-          {ich && meineAkte && <PersonalAkte d={daten} p={ich} onDaten={setDaten} schliessen={() => setMeineAkte(false)} selbst />}
           {ich && <KontoKacheln p={ich} eintraege={daten.eintraege} zk={meinZk} />}
           <div className="bs-spalten">
             <Formular d={daten} onDaten={setDaten} />
@@ -1710,6 +1709,7 @@ export default function AbwesenheitAnsicht({ aktiv }: { aktiv: boolean }) {
       {m === 'belege' && <BelegArchiv d={daten} onDaten={setDaten} />}
       {m === 'zeitkonto' && <ZeitkontoAnsicht d={daten} onDaten={setDaten} />}
       {m === 'personal' && <PersonalVerwaltung d={daten} onDaten={setDaten} start={akteZiel} />}
+      {ich && meineAkte && <PersonalAkte d={daten} p={ich} onDaten={setDaten} schliessen={() => setMeineAkte(false)} selbst={!daten.darfVerwalten} />}
     </section>
   );
 }
