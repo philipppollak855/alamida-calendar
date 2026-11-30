@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { cloneElement, isValidElement, useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 import { standText } from './offlineCache';
 import { useHubMenue } from './hubMenue';
 import TelefonplanAnsicht from './TelefonplanAnsicht';
-import { Calendar, dateFnsLocalizer, Views, type View } from 'react-big-calendar';
+import { Calendar, dateFnsLocalizer, Views, type EventWrapperProps, type View } from 'react-big-calendar';
 import { endOfMonth, format, getDay, parse, startOfMonth, startOfWeek } from 'date-fns';
 import { de } from 'date-fns/locale';
 import { geblaettert, useWischen } from './wischen';
@@ -241,6 +241,27 @@ function DienstKarte({ d, daten, onDaten, ab }: KartenProps) {
 type Modus = 'planung' | 'liste' | 'uebersicht' | 'telefon';
 const FARBEN = ['#d4b06a', '#60a5fa', '#34d399', '#f472b6', '#a78bfa', '#f97316', '#22d3ee', '#facc15'];
 const farbeFuer = (email: string) => FARBEN[[...email].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % FARBEN.length];
+const tagAnfang = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const tagAnteil = (d: Date) => (d.getHours() * 60 + d.getMinutes()) / 1440;
+
+const MIN_BALKEN = '1.6rem';
+
+/** Monatsansicht: Balken mit Uhrzeit beginnen/enden anteilig im Tag statt am ganzen Tag. */
+function ZeitBalken(p: EventWrapperProps<KalEintrag> & { type?: string; continuesPrior?: boolean; continuesAfter?: boolean; slotStart?: Date; slotEnd?: Date; children?: ReactNode }) {
+  const e = p.event;
+  if (p.type !== 'date' || !p.slotStart || !p.slotEnd || !isValidElement(p.children)) return <>{p.children}</>;
+  const links = p.continuesPrior ? 0 : tagAnteil(e.start);
+  const rechts = p.continuesAfter || !tagAnteil(e.ende) ? 0 : 1 - tagAnteil(e.ende);
+  if (!links && !rechts) return p.children;
+  const von = p.continuesPrior ? tagAnfang(p.slotStart) : tagAnfang(e.start);
+  const bis = p.continuesAfter ? tagAnfang(new Date(p.slotEnd.getTime() - 1)) : tagAnfang(new Date(e.ende.getTime() - 1));
+  const tage = Math.max(1, Math.round((bis.getTime() - von.getTime()) / 864e5) + 1);
+  const kind = p.children as ReactElement<{ style?: CSSProperties }>;
+  // Balken bleibt im eigenen Segment, auch mit Mindestbreite.
+  const l = `min(${(links / tage) * 100}%, calc(100% - ${MIN_BALKEN}))`;
+  return cloneElement(kind, { style: { ...kind.props.style, width: 'auto', minWidth: MIN_BALKEN, marginLeft: l, marginRight: `max(0px, min(${(rechts / tage) * 100}%, calc(100% - ${MIN_BALKEN} - ${l})))` } });
+}
+
 const ganzerTag = (e: { von: string; bis: string }) => e.von.endsWith('T00:00') && e.bis.endsWith('T00:00');
 const kuerzel = (e: { email: string; name?: string }) =>
   anzeigeName(e)
@@ -479,6 +500,7 @@ function PlanungKalender({ daten, datum, setDatum, onWahl, onDaten, ab }: { date
         startAccessor="start"
         endAccessor="ende"
         allDayAccessor="ganz"
+        components={{ eventWrapper: ZeitBalken }}
         view={ansicht}
         onView={setAnsicht}
         date={datum}
