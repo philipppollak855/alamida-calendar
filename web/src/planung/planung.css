@@ -435,6 +435,15 @@ button.kachel:hover { transform: translateY(-2px); border-color: var(--akzent); 
 .bs-kachel-zr { display: inline-flex; gap: 0.2rem; margin-top: 0.3rem; }
 .bs-kachel-zr button { font: inherit; font-size: 0.75rem; padding: 0.15rem 0.5rem; border-radius: 999px; border: 1px solid var(--rand); background: transparent; color: inherit; cursor: pointer; }
 .bs-kachel-zr button.aktiv { background: var(--akzent); border-color: var(--akzent); color: #fff; }
+.planung .rbc-event.bs-abw.bs-beantragt,
+.bs-beantragt-muster {
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, #f39c12 30%, transparent) 0 6px, color-mix(in srgb, #f39c12 8%, transparent) 6px 12px);
+  border: 2px dashed #e67e22;
+  color: var(--text);
+  font-style: italic;
+  font-weight: 600;
+}
+.bs-beantragt-muster { border-width: 1px; border-radius: 4px; padding: 0 0.3rem; }
 .bs-abw-wahl { justify-self: start; margin-bottom: 0.4rem; }
 .bs-kalender .rbc-day-bg { cursor: pointer; }
 .bs-legende { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; margin-top: 0.7rem; color: var(--text-2); }
@@ -1245,3 +1254,16 @@ html.tel-voll::-webkit-scrollbar, html.tel-voll body::-webkit-scrollbar { displa
 }
 
 .zk-andauernd { color: var(--warn, #e4a700); }
+
+.meine-akte-knopf { display: flex; align-items: center; gap: 0.8rem; width: 100%; margin-bottom: 0.8rem; padding: 0.8rem 1rem; text-align: left; font: inherit; color: inherit; cursor: pointer; border: 1px solid color-mix(in srgb, var(--akzent, #3a7bd5) 35%, transparent); border-radius: 14px; }
+.meine-akte-knopf:hover { border-color: var(--akzent, #3a7bd5); }
+.meine-akte-knopf .akte-avatar { width: 2.6rem; height: 2.6rem; font-size: 1rem; flex: none; }
+.meine-akte-knopf > span:nth-child(2) { display: grid; gap: 0.15rem; flex: 1; min-width: 0; }
+.meine-akte-knopf small { opacity: 0.75; }
+.meine-akte-knopf > span:last-child { font-size: 1.6rem; opacity: 0.5; }
+.akte-selbst-hinweis { margin: 0; padding: 0.55rem 0.8rem; border-radius: 10px; font-size: 0.85rem; background: color-mix(in srgb, #2ecc71 12%, transparent); border: 1px solid color-mix(in srgb, #2ecc71 40%, transparent); }
+.akte-karte.selbst { border-color: color-mix(in srgb, #2ecc71 45%, transparent); }
+.akte-karte.selbst .akte-stift { color: #27ae60; }
+.akte-woche { grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 0.35rem; }
+.akte-woche label { padding: 0.35rem 0.4rem; }
+.akte-woche input { text-align: center; min-width: 0; }

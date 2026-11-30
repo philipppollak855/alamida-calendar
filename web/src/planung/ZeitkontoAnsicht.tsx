@@ -6,6 +6,7 @@ import {
   berichtHinweis,
   berichtNachtrag,
   berichtZeile,
+  zeitausgleich,
   kalenderTage,
   monatPlus,
   monatsbericht,
@@ -38,6 +39,7 @@ import {
 } from './api';
 import { drucken, herunterladen } from './beleg';
 import { berichtPdf, nachtragPdf } from './zeitkontoPdf';
+import { heuteText } from '../shared/heute';
 
 type Werte = Record<WertSchluessel, number>;
 type Eingaben = Record<string, Partial<Record<WertSchluessel, string>>>;
@@ -189,7 +191,8 @@ export default function ZeitkontoAnsicht({ d, onDaten }: { d: AbwesenheitDaten; 
   };
   const eintragVon = (p: Personal): MonatsEintrag => {
     const w = werte(p);
-    return { email: p.email, monat, ue: w.ue, ueAusb: w.ueAusb, kr: runden(w.kr - w.kal.kr), ur: runden(w.ur - w.kal.ur), so: runden(w.so - w.kal.so) };
+    const za = zeitausgleich(p, d.eintraege, zk, monat, heuteText());
+    return { email: p.email, monat, ue: w.ue, ueAusb: w.ueAusb, kr: runden(w.kr - w.kal.kr), ur: runden(w.ur - w.kal.ur), so: runden(w.so - w.kal.so), za: za.za, ...(za.zaTage ? { zaTage: za.zaTage } : {}) };
   };
   const speichern = (liste: Personal[], t: string) => {
     setLaeuft(true);
@@ -290,6 +293,7 @@ export default function ZeitkontoAnsicht({ d, onDaten }: { d: AbwesenheitDaten; 
                 <th>Ü-Übertrag</th>
                 <th>Ü-Neu</th>
                 <th>Ü-Ausz.</th>
+                <th>ZA</th>
                 <th>Ü-Saldo</th>
                 <th>Kr.</th>
                 <th>Ur.</th>
@@ -301,7 +305,8 @@ export default function ZeitkontoAnsicht({ d, onDaten }: { d: AbwesenheitDaten; 
               {sichtbar.map((p) => {
                 const z = berichtZeile(p, d.eintraege, zk, monat);
                 const w = werte(p);
-                const saldo = runden(z.uebertrag + w.ue - w.ueAusb);
+                const za = z.za ?? 0;
+                const saldo = runden(z.uebertrag + w.ue - w.ueAusb - za);
                 const x = entwurf[p.email] ?? {};
                 const entw = hatEntwurf(p);
                 const feld = (k: WertSchluessel, titel: string) => (
@@ -327,7 +332,6 @@ export default function ZeitkontoAnsicht({ d, onDaten }: { d: AbwesenheitDaten; 
                     )}
                   </>
                 );
-                const za = w.kal.za * stundenJeTag(p);
                 return (
                   <tr key={p.email} className={`${z.abgeschlossen ? 'zk-fertig' : ''} ${entw ? 'zk-entwurf' : ''}`}>
                     <td data-label="">
@@ -362,16 +366,12 @@ export default function ZeitkontoAnsicht({ d, onDaten }: { d: AbwesenheitDaten; 
                     </td>
                     <td data-label="Ü-Neu">
                       {feld('ue', 'Neue Überstunden im Monat (h)')}
-                      {za > 0 && (
-                        <button className="knopf klein" title={`${w.kal.za} ZA-Tage × ${stundenJeTag(p)} h`} onClick={() => setze(p.email, 'ue', text(runden(w.ue - za)))}>
-                          −ZA {text(runden(za))}
-                        </button>
-                      )}
                     </td>
                     <td data-label="Ü-Ausz.">
                       {feld('ueAusb', 'Davon ausbezahlt (h)')}
-                      <button className="knopf klein" title="Gesamten Saldo auszahlen" onClick={() => setze(p.email, 'ueAusb', text(runden(z.uebertrag + w.ue)))}>alles</button>
+                      <button className="knopf klein" title="Gesamten Saldo auszahlen" onClick={() => setze(p.email, 'ueAusb', text(Math.max(0, runden(z.uebertrag + w.ue - za))))}>alles</button>
                     </td>
+                    <td data-label="ZA" title="Genommener Zeitausgleich, geht vom Ü-Saldo ab">{za ? `−${text(za)} h` : '–'}</td>
                     <td data-label="Ü-Saldo" className={saldo < 0 ? 'zk-minus' : ''}>{text(saldo)} h</td>
                     <td data-label="Krank">{tage('kr', 'Krank (Tage)')}</td>
                     <td data-label="Urlaub">{tage('ur', 'Urlaub (Tage)')}</td>

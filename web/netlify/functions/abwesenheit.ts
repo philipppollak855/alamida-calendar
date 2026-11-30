@@ -19,7 +19,7 @@ import {
   ueberschneidet,
   type AbwArt,
   type AbwStatus,
-  type Abwesenheit, umbenennungen } from '../../src/shared/abwesenheit';
+  type Abwesenheit, umbenennungen, selbstFeld } from '../../src/shared/abwesenheit';
 import {
   abwesenheitLoeschen,
   abwesenheitSpeichern,
@@ -38,7 +38,7 @@ const text = (v: unknown, max = 500) => (typeof v === 'string' ? v.trim().slice(
 
 /**
  * Urlaub / Krank: GET Liste; POST eintragen/beantragen; POST ?aktion=entscheiden (genehmigen/ablehnen);
- * POST ?aktion=import (altes Programm); PUT ?aktion=personal (Stammdaten); DELETE ?id= zurückziehen/löschen;
+ * POST ?aktion=import (altes Programm); PUT ?aktion=personal (Stammdaten); PUT ?aktion=selbst (eigene Akte, nur SELBST_FELDER); DELETE ?id= zurückziehen/löschen;
  * ?aktion=beleg&id=…(&beleg=…): Bestätigung hochladen (POST, Datei als Body), abrufen (GET), entfernen (DELETE).
  * PUT ?aktion=aendern: Verwalter ändern Art, Zeitraum, Notiz und Status eines Eintrags.
  * PUT ?aktion=verlaengern: eigenen Eintrag verlängern / „bis auf Weiteres“ / gesund melden (genehmigte Urlaube: Verlängerung wartet auf Genehmigung).
@@ -225,6 +225,19 @@ export default async (req: Request) => {
     };
     await abwesenheitSpeichern(neu);
     liste = liste.map((x) => (x.id === e.id ? neu : x));
+  } else if (req.method === 'PUT' && aktion === 'selbst') {
+    const eigen = personal.find((p) => p.email === ich);
+    if (!eigen) return json({ fehler: 'Keine Personalakte vorhanden' }, 404);
+    const patch = (b.akte ?? {}) as Record<string, unknown>;
+    const akte = { ...eigen.akte } as Record<string, unknown>;
+    for (const [k, v] of Object.entries(patch)) {
+      if (!selbstFeld(k)) return json({ fehler: 'Dieses Feld pflegt die Verwaltung' }, 403);
+      if (v == null || v === '') delete akte[k];
+      else akte[k] = v;
+    }
+    const neu = personalPruefen(personal.map((p) => (p.email === ich ? { ...p, akte } : p)));
+    await personalSpeichern(neu);
+    personal = neu;
   } else if (req.method === 'PUT' && aktion === 'personal') {
     const verboten = nur(verwalter);
     if (verboten) return verboten;

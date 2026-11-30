@@ -100,7 +100,7 @@ async function aufbauen(titel: string, hinweis: string, tabellen: Tabelle[]): Pr
 
 /** Monatsbericht als PDF im Aufbau der bisherigen Vorlage (Briefpapier, Titel, Hinweis, je Gruppe eine Tabelle). */
 export function berichtPdf(gruppen: { gruppe: string; zeilen: BerichtZeile[] }[], monat: string, e: ZeitkontoEinstellungen): Promise<Blob> {
-  const fett = (z: BerichtZeile) => berichtWerte(z).map((_, i) => i === 5);
+  const fett = (z: BerichtZeile) => berichtWerte(z).map((_, i) => i === 6);
   return aufbauen(
     `Monatsbericht ${monatText(monat)}`,
     berichtHinweis(monat, e),
@@ -113,7 +113,7 @@ export function berichtPdf(gruppen: { gruppe: string; zeilen: BerichtZeile[] }[]
   );
 }
 
-const SPALTE: Partial<Record<keyof BerichtZeile, number>> = { uebertrag: 2, neu: 3, ausbezahlt: 4, saldo: 5, kr: 6, ur: 7, so: 8 };
+const SPALTE: Partial<Record<keyof BerichtZeile, number>> = { uebertrag: 2, neu: 3, ausbezahlt: 4, za: 5, saldo: 6, kr: 7, ur: 8, so: 9 };
 
 /** Nachtrag: nur Mitarbeiter mit Änderungen seit dem versendeten Stand, geänderte Werte „alt → neu“ und fett. */
 export function nachtragPdf(zeilen: NachtragZeile[], monat: string, e: ZeitkontoEinstellungen, seit: number): Promise<Blob> {

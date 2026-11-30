@@ -142,8 +142,16 @@ function krankTageImJahr(p: Personal, eintraege: Abwesenheit[], jahr: number): n
 const restUnter = (k: Urlaubskonto) =>
   `heute ${tage(k.rest, k.stundenProTag)}${k.vorgeplant ? ` · vorgeplant −${tage(k.vorgeplant, k.stundenProTag)}` : ''}${k.beantragt ? ` · beantragt −${tage(k.beantragt, k.stundenProTag)}` : ''}`;
 
-function KontoKacheln({ p, eintraege }: { p: Personal; eintraege: Abwesenheit[] }) {
+/** Aktueller Überstunden-Stand: Saldo nach dem letzten Abschluss, abzüglich seither genommenem Zeitausgleich. */
+function stundenStand(p: Personal, eintraege: Abwesenheit[], zk: ZeitkontoDaten) {
+  const letzter = zk.eintraege.filter((e) => e.email === p.email).sort((a, b) => b.monat.localeCompare(a.monat))[0];
+  const z = berichtZeile(p, eintraege, zk, letzter ? monatPlus(letzter.monat, 1) : heute().slice(0, 7));
+  return { saldo: z.saldo, za: z.za ?? 0, letzter: letzter && { ...letzter, saldo: z.uebertrag } };
+}
+
+function KontoKacheln({ p, eintraege, zk }: { p: Personal; eintraege: Abwesenheit[]; zk?: ZeitkontoDaten | null }) {
   const k = useMemo(() => urlaubskonto(p, eintraege, heute()), [p, eintraege]);
+  const st = useMemo(() => (zk ? stundenStand(p, eintraege, zk) : null), [p, eintraege, zk]);
   return (
     <div className="bs-kacheln ab-kacheln">
       <Kachel label="Resturlaub" wert={tage(k.restGeplant, k.stundenProTag)} klasse={k.restGeplant < 0 ? 'bs-warn' : 'bs-ok'} unter={restUnter(k)} />
@@ -151,6 +159,19 @@ function KontoKacheln({ p, eintraege }: { p: Personal; eintraege: Abwesenheit[] 
       {!p.ohneVerfall && <Kachel label="Verfällt in 3 Monaten" wert={tage(k.verfaelltBald, k.stundenProTag)} klasse={k.verfaelltBald > 0 ? 'bs-warn bs-klein' : 'bs-klein'} />}
       <Kachel label="Pflegefreistellung" wert={`${tage(k.pflege.verbraucht, k.stundenProTag)} / ${tage(k.pflege.anspruch, k.stundenProTag)}`} klasse="bs-klein" />
       <Kachel label={`Krankentage ${new Date().getFullYear()}`} wert={krankTageImJahr(p, eintraege, new Date().getFullYear())} klasse="bs-klein" />
+      {st && (
+        <Kachel
+          label="Überstunden"
+          wert={`${zahlText(st.saldo)} h`}
+          klasse={st.saldo < 0 ? 'bs-warn' : 'bs-ok'}
+          unter={[
+            st.letzter ? `Stand ${st.letzter.monat.slice(5)}/${st.letzter.monat.slice(0, 4)}: ${zahlText(st.letzter.saldo)} h (+${zahlText(st.letzter.ue)} neu, −${zahlText(st.letzter.ueAusb)} ausbez.)` : 'noch kein Monat abgeschlossen',
+            st.za ? `seither −${zahlText(st.za)} h Zeitausgleich` : '',
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        />
+      )}
     </div>
   );
 }
@@ -1113,7 +1134,7 @@ function AkteKorrektur({ p, onDaten }: { p: Personal; onDaten: (x: AbwesenheitDa
   );
 }
 
-function PersonalAkte({ d, p, onDaten, schliessen }: { d: AbwesenheitDaten; p: Personal; onDaten: (x: AbwesenheitDaten) => void; schliessen: () => void }) {
+function PersonalAkte({ d, p, onDaten, schliessen, selbst }: { d: AbwesenheitDaten; p: Personal; onDaten: (x: AbwesenheitDaten) => void; schliessen: () => void; selbst?: boolean }) {
   const [z, setZ] = useState<Zeitraum>(() => zeitraumVorlage('jahr', p));
   const [zk, setZk] = useState<ZeitkontoDaten | null>(null);
   useEffect(() => {
@@ -1219,6 +1240,7 @@ function PersonalAkte({ d, p, onDaten, schliessen }: { d: AbwesenheitDaten; p: P
                             <th>Ü-Übertrag</th>
                             <th>Ü-Neu</th>
                             <th>Ü-Ausz.</th>
+                            <th>ZA</th>
                             <th>Ü-Saldo</th>
                             <th>Kr.</th>
                             <th>Ur.</th>
@@ -1235,6 +1257,7 @@ function PersonalAkte({ d, p, onDaten, schliessen }: { d: AbwesenheitDaten; p: P
                               <td>{zahlText(m.uebertrag)}</td>
                               <td>{zahlText(m.neu)}</td>
                               <td>{zahlText(m.ausbezahlt)}</td>
+                              <td>{zahlText(m.za ?? 0)}</td>
                               <td>
                                 <b>{zahlText(m.saldo)}</b>
                               </td>
@@ -1250,6 +1273,7 @@ function PersonalAkte({ d, p, onDaten, schliessen }: { d: AbwesenheitDaten; p: P
                             <th />
                             <th>{summe('neu')}</th>
                             <th>{summe('ausbezahlt')}</th>
+                            <th>{zahlText(monate.reduce((a, m) => a + (m.za ?? 0), 0))}</th>
                             <th>{zahlText(monate[0].saldo)}</th>
                             <th>{summe('kr')}</th>
                             <th>{summe('ur')}</th>
@@ -1274,8 +1298,9 @@ function PersonalAkte({ d, p, onDaten, schliessen }: { d: AbwesenheitDaten; p: P
               tab={tab as AkteTab}
               p={p}
               darf={d.darfVerwalten}
+              selbst={selbst}
               onDaten={onDaten}
-              konto={gueltigesDatum(p.eintritt) ? <KontoKacheln p={p} eintraege={d.eintraege} /> : undefined}
+              konto={gueltigesDatum(p.eintritt) ? <KontoKacheln p={p} eintraege={d.eintraege} zk={zk} /> : undefined}
             />
           )}
         </div>
@@ -1606,12 +1631,23 @@ export default function AbwesenheitAnsicht({ aktiv }: { aktiv: boolean }) {
   // Aus dem Hub (Apps & Rechte → Mitarbeiter): ?akte=<E-Mail> öffnet direkt die Personalakte.
   const [akteZiel, setAkteZiel] = useState(() => new URLSearchParams(location.search).get('akte')?.toLowerCase() ?? null);
   const akteErledigt = useRef(false);
+  const [meineAkte, setMeineAkte] = useState(false);
+  const [meinZk, setMeinZk] = useState<ZeitkontoDaten | null>(null);
+  useEffect(() => {
+    if (!aktiv) return;
+    zeitkontoLaden()
+      .then(setMeinZk)
+      .catch(() => undefined);
+  }, [aktiv, daten?.eintraege]);
   useEffect(() => {
     if (!akteZiel || !daten || akteErledigt.current) return;
     akteErledigt.current = true;
     history.replaceState(null, '', location.pathname);
     if (daten.darfVerwalten) setModusRoh('personal');
-    else setAkteZiel(null);
+    else {
+      if (akteZiel === daten.ich.email.toLowerCase()) setMeineAkte(true);
+      setAkteZiel(null);
+    }
   }, [akteZiel, daten]);
   if (!aktiv) return <p className="leer">Für Urlaub / Krank brauchst du eine Freigabe.</p>;
   if (!daten) return fehler ? <div className="banner fehler">{fehler}</div> : <p className="leer">Lädt …</p>;
@@ -1645,7 +1681,20 @@ export default function AbwesenheitAnsicht({ aktiv }: { aktiv: boolean }) {
       {fehler && <div className="banner fehler">{fehler}</div>}
       {m === 'meine' && (
         <>
-          {ich && <KontoKacheln p={ich} eintraege={daten.eintraege} />}
+          {ich && (
+            <button type="button" className="glas meine-akte-knopf" onClick={() => setMeineAkte(true)}>
+              <span className="akte-avatar" style={{ ['--akte-ton' as string]: String([...(ich.name || ich.email)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7)) }}>
+                {(ich.name || ich.email).split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()}
+              </span>
+              <span>
+                <b>👤 Meine Personalakte</b>
+                <small>Ansehen und Kontakt, Notfallkontakt, Führerschein und Kleidergrößen selbst pflegen</small>
+              </span>
+              <span aria-hidden="true">›</span>
+            </button>
+          )}
+          {ich && meineAkte && <PersonalAkte d={daten} p={ich} onDaten={setDaten} schliessen={() => setMeineAkte(false)} selbst />}
+          {ich && <KontoKacheln p={ich} eintraege={daten.eintraege} zk={meinZk} />}
           <div className="bs-spalten">
             <Formular d={daten} onDaten={setDaten} />
             <section className="glas admin-block">
