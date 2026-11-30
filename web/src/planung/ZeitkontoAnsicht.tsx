@@ -369,7 +369,7 @@ export default function ZeitkontoAnsicht({ d, onDaten }: { d: AbwesenheitDaten; 
                     </td>
                     <td data-label="Ü-Ausz.">
                       {feld('ueAusb', 'Davon ausbezahlt (h)')}
-                      <button className="knopf klein" title="Gesamten Saldo auszahlen" onClick={() => setze(p.email, 'ueAusb', text(runden(z.uebertrag + w.ue - za)))}>alles</button>
+                      <button className="knopf klein" title="Gesamten Saldo auszahlen" onClick={() => setze(p.email, 'ueAusb', text(Math.max(0, runden(z.uebertrag + w.ue - za))))}>alles</button>
                     </td>
                     <td data-label="ZA" title="Genommener Zeitausgleich, geht vom Ü-Saldo ab">{za ? `−${text(za)} h` : '–'}</td>
                     <td data-label="Ü-Saldo" className={saldo < 0 ? 'zk-minus' : ''}>{text(saldo)} h</td>
