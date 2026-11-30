@@ -247,7 +247,7 @@ export default function ZeitkontoAnsicht({ d, onDaten }: { d: AbwesenheitDaten; 
   const nachtragAusgeben = (art: 'laden' | 'drucken' | 'csv') => {
     if (!versendet || !nachtragMit.length) return;
     const fertig = art === 'csv' ? Promise.resolve(nachtragCsvLaden(nachtragMit, monat)) : nachtragAusgabe(nachtragMit, monat, e, versendet.erstellt, art);
-    fertig.then(() => void archivieren()).catch((x: Error) => setMeldung({ ok: false, text: `Nachtrag nicht erstellt: ${x.message}` }));
+    fertig.then(() => { setOhne(new Set()); void archivieren(); }).catch((x: Error) => setMeldung({ ok: false, text: `Nachtrag nicht erstellt: ${x.message}` }));
   };
 
   const fertig = (p: Personal) => zk.eintraege.some((x) => x.email === p.email && x.monat === monat);
