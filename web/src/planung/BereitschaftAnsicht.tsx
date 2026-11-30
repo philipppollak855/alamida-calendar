@@ -244,6 +244,8 @@ const farbeFuer = (email: string) => FARBEN[[...email].reduce((h, c) => (h * 31 
 const tagAnfang = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 const tagAnteil = (d: Date) => (d.getHours() * 60 + d.getMinutes()) / 1440;
 
+const MIN_BALKEN = '1.6rem';
+
 /** Monatsansicht: Balken mit Uhrzeit beginnen/enden anteilig im Tag statt am ganzen Tag. */
 function ZeitBalken(p: EventWrapperProps<KalEintrag> & { type?: string; continuesPrior?: boolean; continuesAfter?: boolean; slotStart?: Date; slotEnd?: Date; children?: ReactNode }) {
   const e = p.event;
@@ -255,7 +257,9 @@ function ZeitBalken(p: EventWrapperProps<KalEintrag> & { type?: string; continue
   const bis = p.continuesAfter ? tagAnfang(new Date(p.slotEnd.getTime() - 1)) : tagAnfang(new Date(e.ende.getTime() - 1));
   const tage = Math.max(1, Math.round((bis.getTime() - von.getTime()) / 864e5) + 1);
   const kind = p.children as ReactElement<{ style?: CSSProperties }>;
-  return cloneElement(kind, { style: { ...kind.props.style, width: 'auto', minWidth: '1.6rem', marginLeft: `${(links / tage) * 100}%`, marginRight: `${(rechts / tage) * 100}%` } });
+  // Balken bleibt im eigenen Segment, auch mit Mindestbreite.
+  const l = `min(${(links / tage) * 100}%, calc(100% - ${MIN_BALKEN}))`;
+  return cloneElement(kind, { style: { ...kind.props.style, width: 'auto', minWidth: MIN_BALKEN, marginLeft: l, marginRight: `max(0px, min(${(rechts / tage) * 100}%, calc(100% - ${MIN_BALKEN} - ${l})))` } });
 }
 
 const ganzerTag = (e: { von: string; bis: string }) => e.von.endsWith('T00:00') && e.bis.endsWith('T00:00');
