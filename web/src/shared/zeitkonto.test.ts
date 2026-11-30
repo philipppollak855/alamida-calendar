@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Abwesenheit, Personal } from './abwesenheit';
-import { altEintraegeLesen, berichtCsv, berichtNachtrag, entwurfPruefen, nachtragCsv, nachtragText, nachtragWerte, berichtGleich, berichtHinweis, andauerndText, kalenderTage, monatPlus, monatsbericht, uebertrag, zeitkontoPruefen, type ZeitkontoDaten } from './zeitkonto';
+import { altEintraegeLesen, berichtCsv, berichtNachtrag, entwurfPruefen, nachtragCsv, nachtragText, nachtragWerte, berichtGleich, berichtHinweis, andauerndText, zeitausgleich, berichtZeile, kalenderTage, monatPlus, monatsbericht, uebertrag, zeitkontoPruefen, type MonatsEintrag, type ZeitkontoDaten } from './zeitkonto';
 
 const p = (email: string, name: string, gruppe?: string, x: Partial<Personal> = {}): Personal => ({ email, name, gruppe, eintritt: '2024-01-01', tage: [8, 8, 8, 8, 8, 0, 0], ...x });
 const abw = (email: string, art: Abwesenheit['art'], von: string, bis: string, x: Partial<Abwesenheit> = {}): Abwesenheit => ({ id: von + art, email, art, von, bis, status: art === 'krank' ? 'gemeldet' : 'genehmigt', ...x });
@@ -55,7 +55,7 @@ describe('zeitkonto', () => {
     expect(berichtHinweis('2026-09', d.einstellungen)).toContain('Überstunden sind aus Monat 09/2026 | Fehltage (Urlaub/Krank/ZA) aus Monat 10/2026');
     const csv = berichtCsv(b);
     expect(csv.startsWith('\ufeffGruppe;Name;Monat')).toBe(true);
-    expect(csv).toContain('Büro;Marie;09/2026;0;12,25;15;-2,75;0;0;0');
+    expect(csv).toContain('Büro;Marie;09/2026;0;12,25;15;0;-2,75;0;0;0');
   });
 
   it('prüft Daten und liest Einträge des alten Programms', () => {
@@ -102,16 +102,16 @@ describe('Berichtsarchiv', () => {
     const n = berichtNachtrag(versendet, spaeter);
     expect(n.map((z) => [z.name, z.felder])).toEqual([
       ['Anna', ['kr']],
-      ['Cora', ['uebertrag', 'neu', 'ausbezahlt', 'saldo', 'kr', 'ur', 'so']],
-      ['Bert', ['uebertrag', 'neu', 'ausbezahlt', 'saldo', 'kr', 'ur', 'so']],
+      ['Cora', ['uebertrag', 'neu', 'ausbezahlt', 'za', 'saldo', 'kr', 'ur', 'so']],
+      ['Bert', ['uebertrag', 'neu', 'ausbezahlt', 'za', 'saldo', 'kr', 'ur', 'so']],
     ]);
     expect(nachtragText(n[0])).toBe('Kr. 0 → 3');
     expect(nachtragText(n[1])).toBe('neu im Bericht');
     expect(nachtragText(n[2])).toBe('entfällt');
-    expect(nachtragWerte(n[0])).toEqual(['Anna', '10', '0', '2', '0', '2', '0 → 3', '0', '0']);
+    expect(nachtragWerte(n[0])).toEqual(['Anna', '10', '0', '2', '0', '0', '2', '0 → 3', '0', '0']);
     expect(nachtragWerte(n[2])[0]).toBe('Bert (entfällt)');
     const csv = nachtragCsv(n).split('\r\n');
-    expect(csv[1]).toBe('Standard;Anna;10/2026;Kr. 0 → 3;0;2;0;2;3;0;0');
+    expect(csv[1]).toBe('Standard;Anna;10/2026;Kr. 0 → 3;0;2;0;0;2;3;0;0');
     expect(csv[3]).toBe('Standard;Bert;10/2026;entfällt;;;;;;;');
   });
 });
@@ -127,5 +127,26 @@ describe('andauerndText', () => {
       'Krankenstand dauert an (seit 17.11.) · Urlaub dauert an bis 5.12.',
     );
     expect(andauerndText({ email: 'a@x.at' }, [a({ art: 'urlaub', status: 'beantragt', bis: '2026-12-05' })], '2026-11')).toBeUndefined();
+  });
+});
+
+describe('zeitausgleich', () => {
+  const p = { email: 'a@x.at', name: 'Anna', eintritt: '2020-01-01', tage: [8, 8, 8, 8, 8, 0, 0], ueStartSaldo: 10, ueAbMonat: '2026-01' } as Personal;
+  const za = (id: string, von: string, bis = von, x: Partial<Abwesenheit> = {}): Abwesenheit => ({ id, email: 'a@x.at', art: 'za', von, bis, status: 'genehmigt', ...x }) as Abwesenheit;
+  const d = (eintraege: MonatsEintrag[] = []): ZeitkontoDaten => ({ eintraege, einstellungen: { verschiebungUe: 0, verschiebungAbw: 1 } });
+  const e = (monat: string, x: Partial<MonatsEintrag> = {}): MonatsEintrag => ({ email: 'a@x.at', monat, ue: 0, ueAusb: 0, kr: 0, ur: 0, so: 0, ...x });
+  it('zieht genommenen ZA im offenen Monat vom Saldo ab, nur bis heute', () => {
+    const abw = [za('1', '2026-11-16'), za('2', '2026-11-17', '2026-11-17', { stunden: 4 }), za('3', '2026-11-27')];
+    expect(zeitausgleich(p, abw, d(), '2026-10', '2026-11-20')).toEqual({ za: 12, zaTage: ['1|2026-11-16', '2|2026-11-17'] });
+    expect(berichtZeile(p, abw, d(), '2026-10', '2026-11-20')).toMatchObject({ za: 12, saldo: -2 });
+  });
+  it('ZA nach dem Abschluss zählt im Folgemonat, abgeschlossene Monate bleiben fest', () => {
+    const abw = [za('1', '2026-11-16'), za('3', '2026-11-27')];
+    const zu = d([e('2026-10', { za: 8, zaTage: ['1|2026-11-16'] })]);
+    expect(zeitausgleich(p, abw, zu, '2026-10', '2026-12-05')).toEqual({ za: 8, zaTage: ['1|2026-11-16'] });
+    expect(zeitausgleich(p, abw, zu, '2026-11', '2026-12-05').za).toBe(8);
+    expect(berichtZeile(p, abw, zu, '2026-11', '2026-12-05')).toMatchObject({ uebertrag: 2, za: 8, saldo: -6 });
+    // Vor der Umstellung abgeschlossene Monate (ohne zaTage) werden nicht nachträglich abgezogen.
+    expect(zeitausgleich(p, abw, d([e('2026-10')]), '2026-11', '2026-12-05').za).toBe(0);
   });
 });

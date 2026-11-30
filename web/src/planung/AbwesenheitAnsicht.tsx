@@ -1219,6 +1219,7 @@ function PersonalAkte({ d, p, onDaten, schliessen }: { d: AbwesenheitDaten; p: P
                             <th>Ü-Übertrag</th>
                             <th>Ü-Neu</th>
                             <th>Ü-Ausz.</th>
+                            <th>ZA</th>
                             <th>Ü-Saldo</th>
                             <th>Kr.</th>
                             <th>Ur.</th>
@@ -1235,6 +1236,7 @@ function PersonalAkte({ d, p, onDaten, schliessen }: { d: AbwesenheitDaten; p: P
                               <td>{zahlText(m.uebertrag)}</td>
                               <td>{zahlText(m.neu)}</td>
                               <td>{zahlText(m.ausbezahlt)}</td>
+                              <td>{zahlText(m.za ?? 0)}</td>
                               <td>
                                 <b>{zahlText(m.saldo)}</b>
                               </td>
@@ -1250,6 +1252,7 @@ function PersonalAkte({ d, p, onDaten, schliessen }: { d: AbwesenheitDaten; p: P
                             <th />
                             <th>{summe('neu')}</th>
                             <th>{summe('ausbezahlt')}</th>
+                            <th>{zahlText(monate.reduce((a, m) => a + (m.za ?? 0), 0))}</th>
                             <th>{zahlText(monate[0].saldo)}</th>
                             <th>{summe('kr')}</th>
                             <th>{summe('ur')}</th>
