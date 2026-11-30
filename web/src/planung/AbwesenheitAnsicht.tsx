@@ -142,8 +142,16 @@ function krankTageImJahr(p: Personal, eintraege: Abwesenheit[], jahr: number): n
 const restUnter = (k: Urlaubskonto) =>
   `heute ${tage(k.rest, k.stundenProTag)}${k.vorgeplant ? ` · vorgeplant −${tage(k.vorgeplant, k.stundenProTag)}` : ''}${k.beantragt ? ` · beantragt −${tage(k.beantragt, k.stundenProTag)}` : ''}`;
 
-function KontoKacheln({ p, eintraege }: { p: Personal; eintraege: Abwesenheit[] }) {
+/** Aktueller Überstunden-Stand: Saldo nach dem letzten Abschluss, abzüglich seither genommenem Zeitausgleich. */
+function stundenStand(p: Personal, eintraege: Abwesenheit[], zk: ZeitkontoDaten) {
+  const letzter = zk.eintraege.filter((e) => e.email === p.email).sort((a, b) => b.monat.localeCompare(a.monat))[0];
+  const z = berichtZeile(p, eintraege, zk, letzter ? monatPlus(letzter.monat, 1) : heute().slice(0, 7));
+  return { saldo: z.saldo, za: z.za ?? 0, letzter: letzter && { ...letzter, saldo: z.uebertrag } };
+}
+
+function KontoKacheln({ p, eintraege, zk }: { p: Personal; eintraege: Abwesenheit[]; zk?: ZeitkontoDaten | null }) {
   const k = useMemo(() => urlaubskonto(p, eintraege, heute()), [p, eintraege]);
+  const st = useMemo(() => (zk ? stundenStand(p, eintraege, zk) : null), [p, eintraege, zk]);
   return (
     <div className="bs-kacheln ab-kacheln">
       <Kachel label="Resturlaub" wert={tage(k.restGeplant, k.stundenProTag)} klasse={k.restGeplant < 0 ? 'bs-warn' : 'bs-ok'} unter={restUnter(k)} />
@@ -151,6 +159,19 @@ function KontoKacheln({ p, eintraege }: { p: Personal; eintraege: Abwesenheit[] 
       {!p.ohneVerfall && <Kachel label="Verfällt in 3 Monaten" wert={tage(k.verfaelltBald, k.stundenProTag)} klasse={k.verfaelltBald > 0 ? 'bs-warn bs-klein' : 'bs-klein'} />}
       <Kachel label="Pflegefreistellung" wert={`${tage(k.pflege.verbraucht, k.stundenProTag)} / ${tage(k.pflege.anspruch, k.stundenProTag)}`} klasse="bs-klein" />
       <Kachel label={`Krankentage ${new Date().getFullYear()}`} wert={krankTageImJahr(p, eintraege, new Date().getFullYear())} klasse="bs-klein" />
+      {st && (
+        <Kachel
+          label="Überstunden"
+          wert={`${zahlText(st.saldo)} h`}
+          klasse={st.saldo < 0 ? 'bs-warn' : 'bs-ok'}
+          unter={[
+            st.letzter ? `Stand ${st.letzter.monat.slice(5)}/${st.letzter.monat.slice(0, 4)}: ${zahlText(st.letzter.saldo)} h (+${zahlText(st.letzter.ue)} neu, −${zahlText(st.letzter.ueAusb)} ausbez.)` : 'noch kein Monat abgeschlossen',
+            st.za ? `seither −${zahlText(st.za)} h Zeitausgleich` : '',
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        />
+      )}
     </div>
   );
 }
@@ -1279,7 +1300,7 @@ function PersonalAkte({ d, p, onDaten, schliessen, selbst }: { d: AbwesenheitDat
               darf={d.darfVerwalten}
               selbst={selbst}
               onDaten={onDaten}
-              konto={gueltigesDatum(p.eintritt) ? <KontoKacheln p={p} eintraege={d.eintraege} /> : undefined}
+              konto={gueltigesDatum(p.eintritt) ? <KontoKacheln p={p} eintraege={d.eintraege} zk={zk} /> : undefined}
             />
           )}
         </div>
@@ -1611,6 +1632,13 @@ export default function AbwesenheitAnsicht({ aktiv }: { aktiv: boolean }) {
   const [akteZiel, setAkteZiel] = useState(() => new URLSearchParams(location.search).get('akte')?.toLowerCase() ?? null);
   const akteErledigt = useRef(false);
   const [meineAkte, setMeineAkte] = useState(false);
+  const [meinZk, setMeinZk] = useState<ZeitkontoDaten | null>(null);
+  useEffect(() => {
+    if (!aktiv) return;
+    zeitkontoLaden()
+      .then(setMeinZk)
+      .catch(() => undefined);
+  }, [aktiv, daten?.eintraege]);
   useEffect(() => {
     if (!akteZiel || !daten || akteErledigt.current) return;
     akteErledigt.current = true;
@@ -1666,7 +1694,7 @@ export default function AbwesenheitAnsicht({ aktiv }: { aktiv: boolean }) {
             </button>
           )}
           {ich && meineAkte && <PersonalAkte d={daten} p={ich} onDaten={setDaten} schliessen={() => setMeineAkte(false)} selbst />}
-          {ich && <KontoKacheln p={ich} eintraege={daten.eintraege} />}
+          {ich && <KontoKacheln p={ich} eintraege={daten.eintraege} zk={meinZk} />}
           <div className="bs-spalten">
             <Formular d={daten} onDaten={setDaten} />
             <section className="glas admin-block">
