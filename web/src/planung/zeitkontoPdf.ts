@@ -12,7 +12,8 @@ import {
 import { briefpapierDatei } from './api';
 
 /** `info`: kleiner Zusatz unter dem Namen im unteren Zellrand, ohne die Zeile zu erhöhen. */
-type Tabelle = { gruppe: string; body: string[][]; fett?: boolean[][]; info?: (string | undefined)[] };
+/** `kompakt` (Nachtrag): schmälere Namensspalte, „alt»neu“-Zellen werden auf Zellbreite verkleinert. */
+type Tabelle = { gruppe: string; body: string[][]; fett?: boolean[][]; info?: (string | undefined)[]; kompakt?: boolean };
 
 /** Ränder wie im alten Programm (Briefpapier: oben 45 mm, Fußzeile des Briefpapiers frei lassen). */
 export const PDF_RAND = { links: 15, obenBrief: 52, untenBrief: 48, oben: 20, unten: 15 };
@@ -66,10 +67,22 @@ async function aufbauen(titel: string, hinweis: string, tabellen: Tabelle[]): Pr
       theme: 'grid',
       styles: { font: 'helvetica', fontSize: 9, cellPadding: 2.3, lineColor: 0, lineWidth: 0.2, textColor: 0, fillColor: [255, 255, 255] },
       headStyles: { fillColor: [255, 255, 255], textColor: 0, fontStyle: 'bold', fontSize: 8 },
-      columnStyles: { 0: { cellWidth: 52 } },
+      columnStyles: g.kompakt
+        ? { 0: { cellWidth: 40 }, 1: { cellWidth: 11 }, ...Object.fromEntries(BERICHT_SPALTEN.slice(2).map((_, i) => [i + 2, { cellWidth: 129 / (BERICHT_SPALTEN.length - 2) }])) }
+        : { 0: { cellWidth: 52 } },
       willDrawPage: hintergrund,
       didParseCell: (c) => {
         if (c.section === 'body' && g.fett?.[c.row.index]?.[c.column.index]) c.cell.styles.fontStyle = 'bold';
+        if (g.kompakt && c.section === 'body' && c.column.index > 0) c.cell.styles.cellPadding = { top: 2.3, bottom: 2.3, left: 1.2, right: 1.2 };
+        const t = c.cell.text.join('');
+        if (g.kompakt && c.section === 'body' && t.includes('»')) {
+          doc.setFont('helvetica', 'bold');
+          let gr = 9;
+          doc.setFontSize(gr);
+          while (gr > 5.5 && doc.getTextWidth(t) > 129 / (BERICHT_SPALTEN.length - 2) - 2.6) doc.setFontSize((gr -= 0.25));
+          c.cell.styles.fontSize = gr;
+          c.cell.styles.overflow = 'visible';
+        }
       },
       didDrawCell: (c) => {
         const info = c.section === 'body' && c.column.index === 0 ? g.info?.[c.row.index] : undefined;
@@ -121,12 +134,14 @@ export function nachtragPdf(zeilen: NachtragZeile[], monat: string, e: Zeitkonto
   const stand = new Date(seit).toLocaleString('de-AT', { dateStyle: 'short', timeStyle: 'short' });
   return aufbauen(
     `Nachtrag Monatsbericht ${monatText(monat)}`,
-    `Änderungen seit dem Bericht vom ${stand}. Geänderte Werte: bisher → neu. ${berichtHinweis(monat, e)}`,
+    `Änderungen seit dem Bericht vom ${stand}. Geänderte Werte: bisher » neu. ${berichtHinweis(monat, e)}`,
     gruppen.map((g) => {
       const l = zeilen.filter((z) => z.gruppe === g);
       return {
         gruppe: g,
-        body: l.map(nachtragWerte),
+        // Helvetica (WinAnsi) kennt kein „→“.
+        body: l.map((z) => nachtragWerte(z).map((v) => v.replace(' → ', '»'))),
+        kompakt: true,
         fett: l.map((z) => BERICHT_SPALTEN.map((_, i) => i === 0 || z.felder.some((k) => SPALTE[k] === i))),
       };
     }),
