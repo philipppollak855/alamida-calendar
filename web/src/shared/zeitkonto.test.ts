@@ -150,3 +150,12 @@ describe('zeitausgleich', () => {
     expect(zeitausgleich(p, abw, d([e('2026-10')]), '2026-11', '2026-12-05').za).toBe(0);
   });
 });
+
+describe('zeitausgleich ohne Doppelabzug', () => {
+  const p = { email: 'a@x.at', name: 'Anna', eintritt: '2020-01-01', tage: [8, 8, 8, 8, 8, 0, 0] } as Personal;
+  const abw = [{ id: '1', email: 'a@x.at', art: 'za', von: '2026-11-16', bis: '2026-11-16', status: 'genehmigt' } as Abwesenheit];
+  it('wieder geöffneter Monat zieht schon im Folgemonat abgezogenen ZA nicht erneut ab', () => {
+    const d: ZeitkontoDaten = { eintraege: [{ email: 'a@x.at', monat: '2026-09', ue: 0, ueAusb: 0, kr: 0, ur: 0, so: 0, zaTage: [] }, { email: 'a@x.at', monat: '2026-11', ue: 0, ueAusb: 0, kr: 0, ur: 0, so: 0, za: 8, zaTage: ['1|2026-11-16'] }], einstellungen: { verschiebungUe: 0, verschiebungAbw: 1 } };
+    expect(zeitausgleich(p, abw, d, '2026-10', '2026-12-05').za).toBe(0);
+  });
+});

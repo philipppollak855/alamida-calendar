@@ -143,7 +143,8 @@ export function zeitausgleich(p: Personal, abw: Abwesenheit[], d: ZeitkontoDaten
   if (e) return { za: e.za ?? 0, zaTage: e.zaTage ?? [] };
   const m = monatPlus(monat, d.einstellungen.verschiebungAbw);
   const vor = d.eintraege.find((x) => x.email === p.email && x.monat === monatPlus(monat, -1));
-  const schon = new Set(vor?.zaTage ?? []);
+  // Alle schon abgezogenen Tage ausnehmen, auch bei wieder geöffneten Monaten oder geänderter Verschiebung.
+  const schon = new Set(d.eintraege.filter((x) => x.email === p.email).flatMap((x) => x.zaTage ?? []));
   const ab = vor?.zaTage ? `${monatPlus(m, -1)}-01` : `${m}-01`;
   const bis = `${m}-31` < heute ? `${m}-31` : heute;
   let h = 0;
