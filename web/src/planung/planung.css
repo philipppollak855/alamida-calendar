@@ -1264,5 +1264,6 @@ html.tel-voll::-webkit-scrollbar, html.tel-voll body::-webkit-scrollbar { displa
 .akte-selbst-hinweis { margin: 0; padding: 0.55rem 0.8rem; border-radius: 10px; font-size: 0.85rem; background: color-mix(in srgb, #2ecc71 12%, transparent); border: 1px solid color-mix(in srgb, #2ecc71 40%, transparent); }
 .akte-karte.selbst { border-color: color-mix(in srgb, #2ecc71 45%, transparent); }
 .akte-karte.selbst .akte-stift { color: #27ae60; }
-.akte-woche { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.akte-woche { grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 0.35rem; }
+.akte-woche label { padding: 0.35rem 0.4rem; }
 .akte-woche input { text-align: center; min-width: 0; }
