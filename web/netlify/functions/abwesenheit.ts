@@ -15,6 +15,7 @@ import {
   belegSignaturPasst,
   type Beleg,
   darfVerwalten,
+  wartet,
   personalPruefen,
   ueberschneidet,
   type AbwArt,
@@ -113,6 +114,7 @@ export default async (req: Request) => {
     if (verboten) return verboten;
     const e = liste.find((x) => x.id === b.id);
     if (!e) return json({ fehler: 'Eintrag nicht gefunden' }, 404);
+    if (!wartet(e)) return json({ fehler: 'Darüber wurde schon entschieden. Bitte neu laden.' }, 409);
     if (b.status !== 'genehmigt' && b.status !== 'abgelehnt') return json({ fehler: 'Ungültige Entscheidung' }, 400);
     const grund = text(b.grund, 300);
     const entschieden = { von: ich, am: Date.now(), ...(grund ? { grund } : {}) };
