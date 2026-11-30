@@ -252,7 +252,7 @@ function ZeitBalken(p: EventWrapperProps<KalEintrag> & { type?: string; continue
   const rechts = p.continuesAfter || !tagAnteil(e.ende) ? 0 : 1 - tagAnteil(e.ende);
   if (!links && !rechts) return p.children;
   const von = p.continuesPrior ? tagAnfang(p.slotStart) : tagAnfang(e.start);
-  const bis = p.continuesAfter ? tagAnfang(p.slotEnd) : tagAnfang(new Date(e.ende.getTime() - 1));
+  const bis = p.continuesAfter ? tagAnfang(new Date(p.slotEnd.getTime() - 1)) : tagAnfang(new Date(e.ende.getTime() - 1));
   const tage = Math.max(1, Math.round((bis.getTime() - von.getTime()) / 864e5) + 1);
   const kind = p.children as ReactElement<{ style?: CSSProperties }>;
   return cloneElement(kind, { style: { ...kind.props.style, marginLeft: `${(links / tage) * 100}%`, marginRight: `${(rechts / tage) * 100}%` } });
