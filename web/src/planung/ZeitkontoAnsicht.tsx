@@ -192,7 +192,7 @@ export default function ZeitkontoAnsicht({ d, onDaten }: { d: AbwesenheitDaten; 
   const eintragVon = (p: Personal): MonatsEintrag => {
     const w = werte(p);
     const za = zeitausgleich(p, d.eintraege, zk, monat, heuteText());
-    return { email: p.email, monat, ue: w.ue, ueAusb: w.ueAusb, kr: runden(w.kr - w.kal.kr), ur: runden(w.ur - w.kal.ur), so: runden(w.so - w.kal.so), za: za.za, zaTage: za.zaTage };
+    return { email: p.email, monat, ue: w.ue, ueAusb: w.ueAusb, kr: runden(w.kr - w.kal.kr), ur: runden(w.ur - w.kal.ur), so: runden(w.so - w.kal.so), za: za.za, ...(za.zaTage ? { zaTage: za.zaTage } : {}) };
   };
   const speichern = (liste: Personal[], t: string) => {
     setLaeuft(true);

@@ -138,9 +138,9 @@ export function kalenderTage(p: Personal, abw: Abwesenheit[], monat: string): Ka
  * Zeitausgleich, der im Berichtsmonat vom Ü-Saldo abgeht: ZA-Tage des Fehltage-Monats bis heute,
  * dazu ZA aus dem Vormonat, der nach dessen Abschluss eingetragen wurde. Abgeschlossene Monate behalten ihren Wert.
  */
-export function zeitausgleich(p: Personal, abw: Abwesenheit[], d: ZeitkontoDaten, monat: string, heute: string): { za: number; zaTage: string[] } {
+export function zeitausgleich(p: Personal, abw: Abwesenheit[], d: ZeitkontoDaten, monat: string, heute: string): { za: number; zaTage?: string[] } {
   const e = d.eintraege.find((x) => x.email === p.email && x.monat === monat);
-  if (e) return { za: e.za ?? 0, zaTage: e.zaTage ?? [] };
+  if (e) return { za: e.za ?? 0, zaTage: e.zaTage };
   const m = monatPlus(monat, d.einstellungen.verschiebungAbw);
   const vor = d.eintraege.find((x) => x.email === p.email && x.monat === monatPlus(monat, -1));
   // Alle schon abgezogenen Tage ausnehmen, auch bei wieder geöffneten Monaten oder geänderter Verschiebung.
