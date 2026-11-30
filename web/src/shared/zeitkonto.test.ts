@@ -112,7 +112,7 @@ describe('Berichtsarchiv', () => {
     expect(nachtragWerte(n[2])[0]).toBe('Bert (entfällt)');
     const csv = nachtragCsv(n).split('\r\n');
     expect(csv[1]).toBe('Standard;Anna;10/2026;Kr. 0 → 3;0;2;0;0;2;3;0;0');
-    expect(csv[3]).toBe('Standard;Bert;10/2026;entfällt;;;;;;;');
+    expect(csv[3]).toBe('Standard;Bert;10/2026;entfällt;;;;;;;;');
   });
 });
 
