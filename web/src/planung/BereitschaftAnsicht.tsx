@@ -272,6 +272,8 @@ interface KalEintrag {
   offen?: boolean;
   /** Eingeblendete Abwesenheit (nur zur Info, nicht anklickbar). */
   abw?: boolean;
+  /** Abwesenheit noch nicht genehmigt. */
+  beantragt?: boolean;
   /** Ausgeschriebene Namen (Tooltip), wenn der Titel nur Kürzel zeigt. */
   lang?: string;
 }
@@ -438,13 +440,14 @@ function PlanungKalender({ daten, datum, setDatum, onWahl, onDaten, ab }: { date
         const wer = a.email === daten.ich.email ? 'ich' : anzeigeName(a);
         eintraege.push({
           id: `abw-${a.id}`,
-          titel: `${art.symbol} ${kurz ? kuerzel(a) : wer}${a.status === 'beantragt' ? ' ?' : ''}`,
+          titel: `${a.status === 'beantragt' ? '⏳ ' : ''}${art.symbol} ${kurz ? kuerzel(a) : wer}${a.status === 'beantragt' ? ' · beantragt' : ''}`,
           lang: `${wer}: ${art.label}${a.status === 'beantragt' ? ' (beantragt)' : ''} ${a.von === a.bis ? deDatum(a.von) : `${deDatum(a.von)} – ${deDatum(a.bis)}`}`,
           start: ausText(`${a.von}T00:00`),
           ende: plusTage(ausText(`${a.bis}T00:00`), 1),
           ganz: true,
           farbe: art.farbe,
           abw: true,
+          beantragt: a.status === 'beantragt',
         });
       }
     }
@@ -494,7 +497,7 @@ function PlanungKalender({ daten, datum, setDatum, onWahl, onDaten, ab }: { date
           const t = datumText(tag);
           return { className: feiertagsTage.has(t) ? 'bs-feiertag' : tage.has(t) ? 'bs-dienst-tag' : '' };
         }}
-        eventPropGetter={(t: KalEintrag) => ({ className: t.offen ? 'bs-offen' : t.abw ? 'bs-abw' : '', style: { ['--kat' as string]: t.farbe } as React.CSSProperties })}
+        eventPropGetter={(t: KalEintrag) => ({ className: t.offen ? 'bs-offen' : t.abw ? (t.beantragt ? 'bs-abw bs-beantragt' : 'bs-abw') : '', style: { ['--kat' as string]: t.farbe } as React.CSSProperties })}
         formats={{
           dayRangeHeaderFormat: ({ start, end }: { start: Date; end: Date }) =>
             `${format(start, 'd. MMM', { locale: de })} – ${format(end, 'd. MMM yyyy', { locale: de })}`,
@@ -524,7 +527,7 @@ function PlanungKalender({ daten, datum, setDatum, onWahl, onDaten, ab }: { date
         <span><i className="bs-punkt bs-p-feiertag" /> Feiertag</span>
         <span><i className="bs-punkt bs-p-offen" /> noch offen / unbesetzte Zeit</span>
         {kurz && <span>Kürzel = Initialen · ◔ = Teilzeit</span>}
-        {mitAbw && <span>🌴 Urlaub · 🤒 Krank · 🤝 Pflege · ⏱ ZA · ? = beantragt</span>}
+        {mitAbw && <span>🌴 Urlaub · 🤒 Krank · 🤝 Pflege · ⏱ ZA · <span className="bs-beantragt-muster">⏳ beantragt</span> = noch nicht genehmigt</span>}
         <span>★ ich · Klick auf einen Tag oder Eintrag zum {daten.darfPlanen ? 'Einteilen' : 'Eintragen'}</span>
         {daten.darfPlanen && <span>Klick auf einen anderen Tag: zusätzliche Bereitschaft ansetzen</span>}
       </div>

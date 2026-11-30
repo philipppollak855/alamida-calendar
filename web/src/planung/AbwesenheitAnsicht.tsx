@@ -1113,7 +1113,7 @@ function AkteKorrektur({ p, onDaten }: { p: Personal; onDaten: (x: AbwesenheitDa
   );
 }
 
-function PersonalAkte({ d, p, onDaten, schliessen }: { d: AbwesenheitDaten; p: Personal; onDaten: (x: AbwesenheitDaten) => void; schliessen: () => void }) {
+function PersonalAkte({ d, p, onDaten, schliessen, selbst }: { d: AbwesenheitDaten; p: Personal; onDaten: (x: AbwesenheitDaten) => void; schliessen: () => void; selbst?: boolean }) {
   const [z, setZ] = useState<Zeitraum>(() => zeitraumVorlage('jahr', p));
   const [zk, setZk] = useState<ZeitkontoDaten | null>(null);
   useEffect(() => {
@@ -1277,6 +1277,7 @@ function PersonalAkte({ d, p, onDaten, schliessen }: { d: AbwesenheitDaten; p: P
               tab={tab as AkteTab}
               p={p}
               darf={d.darfVerwalten}
+              selbst={selbst}
               onDaten={onDaten}
               konto={gueltigesDatum(p.eintritt) ? <KontoKacheln p={p} eintraege={d.eintraege} /> : undefined}
             />
@@ -1609,12 +1610,16 @@ export default function AbwesenheitAnsicht({ aktiv }: { aktiv: boolean }) {
   // Aus dem Hub (Apps & Rechte → Mitarbeiter): ?akte=<E-Mail> öffnet direkt die Personalakte.
   const [akteZiel, setAkteZiel] = useState(() => new URLSearchParams(location.search).get('akte')?.toLowerCase() ?? null);
   const akteErledigt = useRef(false);
+  const [meineAkte, setMeineAkte] = useState(false);
   useEffect(() => {
     if (!akteZiel || !daten || akteErledigt.current) return;
     akteErledigt.current = true;
     history.replaceState(null, '', location.pathname);
     if (daten.darfVerwalten) setModusRoh('personal');
-    else setAkteZiel(null);
+    else {
+      if (akteZiel === daten.ich.email.toLowerCase()) setMeineAkte(true);
+      setAkteZiel(null);
+    }
   }, [akteZiel, daten]);
   if (!aktiv) return <p className="leer">Für Urlaub / Krank brauchst du eine Freigabe.</p>;
   if (!daten) return fehler ? <div className="banner fehler">{fehler}</div> : <p className="leer">Lädt …</p>;
@@ -1648,6 +1653,19 @@ export default function AbwesenheitAnsicht({ aktiv }: { aktiv: boolean }) {
       {fehler && <div className="banner fehler">{fehler}</div>}
       {m === 'meine' && (
         <>
+          {ich && (
+            <button type="button" className="glas meine-akte-knopf" onClick={() => setMeineAkte(true)}>
+              <span className="akte-avatar" style={{ ['--akte-ton' as string]: String([...(ich.name || ich.email)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7)) }}>
+                {(ich.name || ich.email).split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()}
+              </span>
+              <span>
+                <b>👤 Meine Personalakte</b>
+                <small>Ansehen und Kontakt, Notfallkontakt, Führerschein und Kleidergrößen selbst pflegen</small>
+              </span>
+              <span aria-hidden="true">›</span>
+            </button>
+          )}
+          {ich && meineAkte && <PersonalAkte d={daten} p={ich} onDaten={setDaten} schliessen={() => setMeineAkte(false)} selbst />}
           {ich && <KontoKacheln p={ich} eintraege={daten.eintraege} />}
           <div className="bs-spalten">
             <Formular d={daten} onDaten={setDaten} />

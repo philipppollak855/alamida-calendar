@@ -6,6 +6,7 @@ import {
   NACHWEIS_VORSCHLAEGE,
   VERTRAEGE,
   akteWarnungen,
+  selbstFeld,
   ausgabeSymbol,
   type AkteDaten,
   type Ausgabe,
@@ -15,7 +16,7 @@ import {
   type Vertrag,
 } from '../shared/abwesenheit';
 import { datumText } from '../shared/bereitschaft';
-import { personAendern, type AbwesenheitDaten } from './api';
+import { akteSelbstSpeichern, personAendern, type AbwesenheitDaten } from './api';
 
 const tt = (d?: string) => (d ? d.split('-').reverse().join('.') : '');
 const jahreSeit = (d: string, heute: string) => {
@@ -97,25 +98,35 @@ interface Feld {
   get: (p: Personal) => string | undefined;
   set: (p: Personal, v: string | undefined) => Personal;
   zeige?: (p: Personal) => ReactNode;
+  /** Darf der Mitarbeiter in der eigenen Akte selbst pflegen. */
+  selbst?: boolean;
 }
 const af = (k: keyof AkteDaten, label: string, typ: Feld['typ'] = 'text', zeige?: Feld['zeige'], hinweis?: string): Feld => ({
   label,
   typ,
   hinweis,
   zeige,
+  selbst: selbstFeld(k),
   get: (p) => p.akte?.[k] as string | undefined,
   set: (p, v) => ({ ...p, akte: { ...p.akte, [k]: v } }),
 });
 
 /** Speichert nur die geänderten Felder auf den frisch geladenen Stand, damit parallele Bearbeitungen erhalten bleiben. */
-const speichern = (alt: Personal, neu: Personal, onDaten: (x: AbwesenheitDaten) => void) =>
-  personAendern(alt.email, (frisch) => {
+const speichern = (alt: Personal, neu: Personal, onDaten: (x: AbwesenheitDaten) => void, selbst = false) => {
+  const a = (alt.akte ?? {}) as Record<string, unknown>;
+  const n = (neu.akte ?? {}) as Record<string, unknown>;
+  if (selbst)
+    return akteSelbstSpeichern(
+      Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(n)])].filter((k) => selbstFeld(k) && JSON.stringify(a[k]) !== JSON.stringify(n[k])).map((k) => [k, n[k] ?? null])),
+    ).then(onDaten);
+  return personAendern(alt.email, (frisch) => {
     const akte = { ...frisch.akte } as Record<string, unknown>;
     const a = (alt.akte ?? {}) as Record<string, unknown>;
     const n = (neu.akte ?? {}) as Record<string, unknown>;
     for (const k of new Set([...Object.keys(a), ...Object.keys(n)])) if (JSON.stringify(a[k]) !== JSON.stringify(n[k])) akte[k] = n[k];
     return { ...(alt.telefon !== neu.telefon ? { telefon: neu.telefon } : {}), akte: akte as AkteDaten };
   }).then(onDaten);
+};
 
 /** Kachel, die sich mit ✎ direkt an Ort und Stelle bearbeiten lässt. */
 function EditKarte({
@@ -124,6 +135,7 @@ function EditKarte({
   felder,
   p,
   darf,
+  selbst,
   onDaten,
   breit,
 }: {
@@ -132,13 +144,16 @@ function EditKarte({
   felder: Feld[];
   p: Personal;
   darf: boolean;
+  selbst?: boolean;
   onDaten: (x: AbwesenheitDaten) => void;
   breit?: boolean;
 }) {
+  const offen = (f: Feld) => darf || (!!selbst && !!f.selbst);
+  const kann = felder.some(offen);
   const [x, setX] = useState<Personal | null>(null);
   const [laeuft, setLaeuft] = useState(false);
   const [fehler, setFehler] = useState('');
-  const sichtbar = x ? felder : felder.filter((f) => f.get(p));
+  const sichtbar = x ? felder.filter((f) => offen(f) || f.get(p)) : felder.filter((f) => f.get(p));
   const wert = (f: Feld): ReactNode => {
     const v = f.get(p);
     if (!v) return null;
@@ -192,12 +207,12 @@ function EditKarte({
     );
   };
   return (
-    <div className={`akte-karte ${breit ? 'breit' : ''} ${x ? 'edit' : ''}`}>
+    <div className={`akte-karte ${breit ? 'breit' : ''} ${x ? 'edit' : ''} ${!darf && kann ? 'selbst' : ''}`}>
       <div className="akte-karte-kopf">
         <h4>
           <span>{icon}</span> {titel}
         </h4>
-        {darf && !x && (
+        {kann && !x && (
           <button type="button" className="akte-stift" aria-label={`${titel} bearbeiten`} onClick={() => setX(p)}>
             ✎
           </button>
@@ -208,12 +223,12 @@ function EditKarte({
           {sichtbar.map((f) => (
             <div key={f.label} className={f.typ === 'lang' || f.typ === 'bereiche' || f.typ === 'vertrag' ? 'voll' : ''}>
               <dt>{f.label}</dt>
-              <dd>{x ? eingabe(f) : wert(f)}</dd>
+              <dd>{x && offen(f) ? eingabe(f) : wert(f)}</dd>
             </div>
           ))}
         </dl>
       ) : (
-        <p className="akte-leer">{darf ? 'Noch leer – ✎ zum Ergänzen' : 'Keine Angaben'}</p>
+        <p className="akte-leer">{kann ? 'Noch leer – ✎ zum Ergänzen' : 'Keine Angaben'}</p>
       )}
       {x && (
         <div className="akte-karte-fuss">
@@ -228,7 +243,7 @@ function EditKarte({
             onClick={() => {
               setLaeuft(true);
               setFehler('');
-              speichern(p, x, onDaten)
+              speichern(p, x, onDaten, !darf)
                 .then(() => setX(null))
                 .catch((e: Error) => setFehler(e.message))
                 .finally(() => setLaeuft(false));
@@ -242,7 +257,7 @@ function EditKarte({
   );
 }
 
-function NachweisKarte({ p, darf, onDaten }: { p: Personal; darf: boolean; onDaten: (x: AbwesenheitDaten) => void }) {
+function NachweisKarte({ p, darf, onDaten }: { p: Personal; darf: boolean; selbst?: boolean; onDaten: (x: AbwesenheitDaten) => void }) {
   const [l, setL] = useState<Nachweis[] | null>(null);
   const [laeuft, setLaeuft] = useState(false);
   const [fehler, setFehler] = useState('');
@@ -355,10 +370,25 @@ function NachweisKarte({ p, darf, onDaten }: { p: Personal; darf: boolean; onDat
 export type AkteTab = 'uebersicht' | 'beschaeftigung' | 'kontakt' | 'nachweise' | 'ausruestung';
 
 /** Inhalt der Akte-Reiter (ohne Zeitkonto/Abwesenheiten). */
-export function AkteReiter({ tab, p, darf, onDaten, konto }: { tab: AkteTab; p: Personal; darf: boolean; onDaten: (x: AbwesenheitDaten) => void; konto?: ReactNode }) {
+export function AkteReiter({
+  tab,
+  p,
+  darf,
+  selbst,
+  onDaten,
+  konto,
+}: {
+  tab: AkteTab;
+  p: Personal;
+  darf: boolean;
+  /** Eigene Akte: selbst pflegbare Felder sind bearbeitbar. */
+  selbst?: boolean;
+  onDaten: (x: AbwesenheitDaten) => void;
+  konto?: ReactNode;
+}) {
   const heute = heuteText();
   const a = p.akte ?? {};
-  const k = { p, darf, onDaten };
+  const k = { p, darf, selbst, onDaten };
   if (tab === 'uebersicht') {
     const warn = akteWarnungen(p, heute);
     const offen = (a.nachweise ?? []).filter((n) => n.bis && n.bis >= heute).sort((x, y) => x.bis!.localeCompare(y.bis!))[0];
@@ -372,6 +402,11 @@ export function AkteReiter({ tab, p, darf, onDaten, konto }: { tab: AkteTab; p: 
     ];
     return (
       <div className="akte-tab">
+        {selbst && !darf && (
+          <p className="akte-selbst-hinweis">
+            ✎ Kontakt, Adresse, Notfallkontakt, Geburtsdatum, Führerschein und Kleidergrößen pflegst du selbst – einfach in der Kachel auf ✎ tippen. Alles andere trägt das Büro ein.
+          </p>
+        )}
         {warn.length > 0 && (
           <div className="akte-warn">
             {warn.map((w, i) => (
@@ -520,19 +555,20 @@ export function AkteReiter({ tab, p, darf, onDaten, konto }: { tab: AkteTab; p: 
   );
 }
 
-function KleidungKarte({ p, darf, onDaten }: { p: Personal; darf: boolean; onDaten: (x: AbwesenheitDaten) => void }) {
+function KleidungKarte({ p, darf, selbst, onDaten }: { p: Personal; darf: boolean; selbst?: boolean; onDaten: (x: AbwesenheitDaten) => void }) {
+  const kann = darf || !!selbst;
   const [x, setX] = useState<Record<string, string> | null>(null);
   const [laeuft, setLaeuft] = useState(false);
   const [fehler, setFehler] = useState('');
   const g = p.akte?.kleidung ?? {};
   const da = KLEIDUNG.filter(([key]) => (x ? true : g[key]));
   return (
-    <div className={`akte-karte breit ${x ? 'edit' : ''}`}>
+    <div className={`akte-karte breit ${x ? 'edit' : ''} ${!darf && kann ? 'selbst' : ''}`}>
       <div className="akte-karte-kopf">
         <h4>
           <span>👔</span> Kleidergrößen
         </h4>
-        {darf && !x && (
+        {kann && !x && (
           <button type="button" className="akte-stift" aria-label="Kleidergrößen bearbeiten" onClick={() => setX({ ...g })}>
             ✎
           </button>
@@ -548,7 +584,7 @@ function KleidungKarte({ p, darf, onDaten }: { p: Personal; darf: boolean; onDat
           ))}
         </div>
       ) : (
-        <p className="akte-leer">{darf ? 'Noch leer – ✎ zum Ergänzen' : 'Keine Angaben'}</p>
+        <p className="akte-leer">{kann ? 'Noch leer – ✎ zum Ergänzen' : 'Keine Angaben'}</p>
       )}
       {x && (
         <div className="akte-karte-fuss">
@@ -564,7 +600,7 @@ function KleidungKarte({ p, darf, onDaten }: { p: Personal; darf: boolean; onDat
               const kleidung = Object.fromEntries(Object.entries(x).filter(([, v]) => v.trim()));
               setLaeuft(true);
               setFehler('');
-              speichern(p, { ...p, akte: { ...p.akte, kleidung: Object.keys(kleidung).length ? kleidung : undefined } }, onDaten)
+              speichern(p, { ...p, akte: { ...p.akte, kleidung: Object.keys(kleidung).length ? kleidung : undefined } }, onDaten, !darf)
                 .then(() => setX(null))
                 .catch((e: Error) => setFehler(e.message))
                 .finally(() => setLaeuft(false));
@@ -578,7 +614,7 @@ function KleidungKarte({ p, darf, onDaten }: { p: Personal; darf: boolean; onDat
   );
 }
 
-function AusgabeKarte({ p, darf, onDaten }: { p: Personal; darf: boolean; onDaten: (x: AbwesenheitDaten) => void }) {
+function AusgabeKarte({ p, darf, onDaten }: { p: Personal; darf: boolean; selbst?: boolean; onDaten: (x: AbwesenheitDaten) => void }) {
   const [l, setL] = useState<Ausgabe[] | null>(null);
   const [zurueckAuch, setZurueckAuch] = useState(false);
   const [laeuft, setLaeuft] = useState(false);

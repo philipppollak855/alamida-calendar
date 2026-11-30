@@ -275,6 +275,8 @@ export async function belegDatei(id: string, beleg: string): Promise<Blob> {
   }
   return res.blob();
 }
+/** Eigene Akte: nur geänderte, selbst pflegbare Felder (null = leeren). */
+export const akteSelbstSpeichern = (akte: Record<string, unknown>) => holen<AbwesenheitDaten>('/api/abwesenheit?aktion=selbst', jsonInit('PUT', { akte }));
 export const personalSpeichern = (personal: Personal[]) => holen<AbwesenheitDaten>('/api/abwesenheit?aktion=personal', jsonInit('PUT', { personal }));
 /** Ändert eine Person auf Basis der frisch geladenen Liste (keine veralteten Stände anderer Personen mitschicken). */
 export async function personAendern(email: string, aenderung: Partial<Personal> | ((frisch: Personal) => Partial<Personal>)) {

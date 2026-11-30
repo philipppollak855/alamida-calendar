@@ -131,6 +131,10 @@ export interface AkteDaten {
   notiz?: string;
 }
 
+/** Felder der Personalakte, die Mitarbeiter in der eigenen Akte selbst pflegen dürfen. */
+export const SELBST_FELDER = ['geburtsdatum', 'adresse', 'telefonPrivat', 'emailPrivat', 'notfallName', 'notfallTelefon', 'fuehrerschein', 'kleidung'] as const satisfies readonly (keyof AkteDaten)[];
+export const selbstFeld = (k: string) => (SELBST_FELDER as readonly string[]).includes(k);
+
 /** Vorschläge für Nachweise je Bereich (frei erweiterbar). */
 export const NACHWEIS_VORSCHLAEGE: string[] = [
   'Erste-Hilfe-Kurs',
