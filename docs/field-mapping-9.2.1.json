@@ -231,6 +231,34 @@
           ],
           "controlTypes": ["ComboBox", "Edit"]
         },
+        "verabschiedungdatum": {
+          "automationIdContains": ["Field: sfl 2::Termin_Verabschiedung_Datum", "Termin_Verabschiedung_Datum"],
+          "automationIdExcludes": ["Wochentag"],
+          "controlTypes": ["Calendar", "Edit"]
+        },
+        "verabschiedungzeit": {
+          "automationIdContains": ["Field: sfl 2::Termin_Verabschiedung_Zeit", "Termin_Verabschiedung_Zeit"],
+          "controlTypes": ["ComboBox", "Edit", "Text"]
+        },
+        "verabschiedungort": {
+          "automationIdContains": ["Field: sfl 2::Termin_Verabschiedung_Ort", "Termin_Verabschiedung_Ort"],
+          "automationIdExcludes": ["Zusatz"],
+          "controlTypes": ["ComboBox", "Edit"]
+        },
+        "aufbahrungdatum": {
+          "automationIdContains": ["Field: sfl 2::Termin_Aufbahrung_Datum", "Termin_Aufbahrung_Datum"],
+          "automationIdExcludes": ["Wochentag"],
+          "controlTypes": ["Calendar", "Edit"]
+        },
+        "aufbahrungzeit": {
+          "automationIdContains": ["Field: sfl 2::Termin_Aufbahrung_Zeit", "Termin_Aufbahrung_Zeit"],
+          "controlTypes": ["ComboBox", "Edit", "Text"]
+        },
+        "aufbahrungort": {
+          "automationIdContains": ["Field: sfl 2::Termin_Aufbahrung_Ort", "Termin_Aufbahrung_Ort"],
+          "automationIdExcludes": ["Zusatz"],
+          "controlTypes": ["ComboBox", "Edit"]
+        },
         "imAnschluss": {
           "automationIdContains": [
             "Field: sfl 2::Termin_Bestattung_Anschließend",
@@ -252,6 +280,7 @@
         },
         "feuerbestattungOrt": {
           "automationIdContains": ["Feuerbestattung", "Einäscherung"],
+          "automationIdExcludes": ["Termin_Einäscherung"],
           "controlTypes": ["ComboBox", "Edit"]
         },
         "kuehlraum": {
@@ -286,6 +315,30 @@
         "abholung6Am": {
           "automationIdContains": ["Field: sfl 2::Termin_Überführung6_Datum"],
           "controlTypes": ["Calendar"]
+        },
+        "abholungZeit": {
+          "automationIdContains": ["Field: sfl 2::Termin_Überführung1_Zeit"],
+          "controlTypes": ["ComboBox", "Edit"]
+        },
+        "abholung2Zeit": {
+          "automationIdContains": ["Field: sfl 2::Termin_Überführung2_Zeit"],
+          "controlTypes": ["ComboBox", "Edit"]
+        },
+        "abholung3Zeit": {
+          "automationIdContains": ["Field: sfl 2::Termin_Überführung3_Zeit"],
+          "controlTypes": ["ComboBox", "Edit"]
+        },
+        "abholung4Zeit": {
+          "automationIdContains": ["Field: sfl 2::Termin_Überführung4_Zeit"],
+          "controlTypes": ["ComboBox", "Edit"]
+        },
+        "abholung5Zeit": {
+          "automationIdContains": ["Field: sfl 2::Termin_Überführung5_Zeit"],
+          "controlTypes": ["ComboBox", "Edit"]
+        },
+        "abholung6Zeit": {
+          "automationIdContains": ["Field: sfl 2::Termin_Überführung6_Zeit"],
+          "controlTypes": ["ComboBox", "Edit"]
         },
         "ueberfuehrungText": {
           "automationIdContains": ["Field: sfl 2::Termin_Überführung1_Text"],

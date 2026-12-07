@@ -183,4 +183,23 @@ public class TryParseStartTests
         Assert.Contains("Unterlagen mitbringen", e.Description);
         Assert.True(events[1].IsAllDay);
     }
+
+    [Fact]
+    public void VerabschiedungUndAufbahrung_AlsTrauerfeierMitEigenemTitel()
+    {
+        var s = new DetailSnapshot
+        {
+            SterbefallId = "260087", VerstorbenerName = "Anton Schellmann",
+            VerabschiedungDatum = "09.12.2026", VerabschiedungZeit = "10:00", VerabschiedungOrt = "Aufbahrungshalle Gloggnitz",
+            AufbahrungDatum = "08.12.2026",
+        };
+
+        var events = CalendarEventConverter.ConvertToCalendarEvents(s).ToDictionary(e => e.Id);
+
+        Assert.Equal(EventCategory.Trauerfeier, events["260087|verabschiedung"].Category);
+        Assert.Equal("🕯️ Verabschiedung Anton Schellmann – Aufbahrungshalle Gloggnitz", events["260087|verabschiedung"].Title);
+        Assert.Equal(new DateTime(2026, 12, 9, 10, 0, 0), events["260087|verabschiedung"].Start);
+        Assert.Equal("verabschiedung", events["260087|verabschiedung"].Details["art"].ToLowerInvariant());
+        Assert.True(events["260087|aufbahrung"].IsAllDay);
+    }
 }
