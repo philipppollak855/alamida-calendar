@@ -164,12 +164,8 @@ internal static class Program
 
         if (TryRunStartupAutoUpdate(config, out var updateMsg))
         {
+            // Ohne Rückfrage beenden: install.ps1 -Silent baut, ersetzt und startet den Agenten neu.
             LogAgentStartup($"Beende fuer Auto-Update: {updateMsg}");
-            MessageBox.Show(
-                updateMsg ?? "Ein Agent-Update wird installiert. Der Agent startet danach neu.",
-                "Alamida Kalender",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Information);
             return;
         }
 
