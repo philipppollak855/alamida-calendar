@@ -36,6 +36,10 @@ public static class CalendarEventConverter
             snapshot.RosenkranzDatum, snapshot.RosenkranzZeit, snapshot.RosenkranzOrt);
         ctx.Add("aufnahme", EventCategory.Trauergespraech, null,
             snapshot.AufnahmeDatum, snapshot.AufnahmeZeit, snapshot.AufnahmeOrt);
+        ctx.Add("verabschiedung", EventCategory.Trauerfeier, "Verabschiedung",
+            snapshot.VerabschiedungDatum, snapshot.VerabschiedungZeit, snapshot.VerabschiedungOrt);
+        ctx.Add("aufbahrung", EventCategory.Trauerfeier, "Aufbahrung",
+            snapshot.AufbahrungDatum, snapshot.AufbahrungZeit, snapshot.AufbahrungOrt);
 
         var beisetzung = ctx.Add("beisetzung", EventCategory.Beisetzung, null,
             snapshot.BeisetzungsDatum, snapshot.BeisetzungsZeit, snapshot.Endziel);
@@ -184,7 +188,7 @@ public static class CalendarEventConverter
         // Halb eingetippte Jahreszahlen ("28.05.202") nicht als Termin uebernehmen.
         if (start.Year is < 2000 or > 2100) return false;
 
-        hatUhrzeit = start.TimeOfDay != TimeSpan.Zero;
+        hatUhrzeit = start.TimeOfDay != TimeSpan.Zero || Regex.IsMatch(s, @"\d:\d{2}");
         if (!hatUhrzeit && !string.IsNullOrWhiteSpace(zeit))
         {
             var m = Regex.Match(zeit.Trim(), @"^(\d{1,2})[:\.](\d{2})");

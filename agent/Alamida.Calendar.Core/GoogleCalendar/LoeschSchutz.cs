@@ -67,6 +67,7 @@ public sealed class LoeschSchutz
                  {
                      ("trauerfeierdatum", "trauerfeier"), ("trauerfeier2datum", "trauerfeier2"),
                      ("rosenkranzdatum", "rosenkranz"), ("aufnahmedatum", "aufnahme"), ("beisetzungsdatum", "beisetzung"),
+                     ("verabschiedungdatum", "verabschiedung"), ("aufbahrungdatum", "aufbahrung"),
                  })
         {
             if (felder.Contains(feld)) arten.Add(art);

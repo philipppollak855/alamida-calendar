@@ -31,6 +31,13 @@ public sealed record DetailSnapshot
     public string? AufnahmeDatum { get; init; }
     public string? AufnahmeZeit { get; init; }
     public string? AufnahmeOrt { get; init; }
+    /// <summary>Verabschiedung und Aufbahrung (Tab Termine, ab Alamida 9.4.4).</summary>
+    public string? VerabschiedungDatum { get; init; }
+    public string? VerabschiedungZeit { get; init; }
+    public string? VerabschiedungOrt { get; init; }
+    public string? AufbahrungDatum { get; init; }
+    public string? AufbahrungZeit { get; init; }
+    public string? AufbahrungOrt { get; init; }
     public bool ImAnschluss { get; init; }
     public bool InHistory { get; init; }
     public DateTime? SichtbarBis { get; init; }
@@ -105,6 +112,12 @@ public sealed record DetailSnapshot
             AufnahmeDatum ?? "",
             AufnahmeZeit ?? "",
             AufnahmeOrt ?? "",
+            VerabschiedungDatum ?? "",
+            VerabschiedungZeit ?? "",
+            VerabschiedungOrt ?? "",
+            AufbahrungDatum ?? "",
+            AufbahrungZeit ?? "",
+            AufbahrungOrt ?? "",
             ImAnschluss ? "1" : "",
             InHistory ? "hist" : "",
             Kuehlraum ?? "",

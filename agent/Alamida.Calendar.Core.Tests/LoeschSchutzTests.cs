@@ -84,4 +84,12 @@ public class LoeschSchutzTests
         l.Pruefen("1", [F("1|schritt2", Jetzt.AddHours(3))], sichtbar, Jetzt, bleibende: bleibt);
         Assert.Empty(l.Pruefen("1", [F("1|schritt2", Jetzt.AddHours(3))], sichtbar, Jetzt.AddMinutes(5), bleibende: bleibt));
     }
+
+    [Fact]
+    public void ArtenAusFeldern_KenntVerabschiedungUndAufbahrung()
+    {
+        var arten = LoeschSchutz.ArtenAusFeldern(["verabschiedungdatum", "aufbahrungdatum"]);
+        Assert.Contains("verabschiedung", arten);
+        Assert.Contains("aufbahrung", arten);
+    }
 }

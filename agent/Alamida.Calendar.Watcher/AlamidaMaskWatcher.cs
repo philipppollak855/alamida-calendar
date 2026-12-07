@@ -115,6 +115,12 @@ public sealed class AlamidaMaskWatcher
             return snap with
             {
                 QuelleMaske = "detail_ueberfuehrung",
+                VerabschiedungDatum = fields.GetValueOrDefault("verabschiedungdatum"),
+                VerabschiedungZeit = fields.GetValueOrDefault("verabschiedungzeit"),
+                VerabschiedungOrt = fields.GetValueOrDefault("verabschiedungort"),
+                AufbahrungDatum = fields.GetValueOrDefault("aufbahrungdatum"),
+                AufbahrungZeit = fields.GetValueOrDefault("aufbahrungzeit"),
+                AufbahrungOrt = fields.GetValueOrDefault("aufbahrungort"),
                 ErfassungsPhase = "detail",
                 IstNeuerFall = false,
                 ErfassungSchluessel = snap.SterbefallId ?? snap.VerstorbenerName,
