@@ -12,6 +12,8 @@ public sealed class AgentUpdateChecker
 {
     private static readonly HttpClient Http = new()
     {
+        // Prüfung beim Programmstart: ohne Netz nicht lange blockieren.
+        Timeout = TimeSpan.FromSeconds(15),
         DefaultRequestHeaders =
         {
             { "User-Agent", "AlamidaCalendar-Agent" },

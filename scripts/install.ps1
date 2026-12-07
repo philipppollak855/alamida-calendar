@@ -475,6 +475,11 @@ catch {
     Write-Host "Protokoll: $logPath" -ForegroundColor Yellow
     Show-Message "Installation fehlgeschlagen:`n`n$($_.Exception.Message)`n`nProtokoll: $logPath" 'Error'
     $exitCode = 1
+    # Auto-Update: der Agent hat sich fuer das Update beendet - bisherige Version wieder starten.
+    $altExe = Join-Path $InstallDir $ExeName
+    if ($Silent -and -not $NoStart -and (Test-Path -LiteralPath $altExe) -and -not (Get-Process -Name $ProcessName -ErrorAction SilentlyContinue)) {
+        try { Start-Process -FilePath $altExe -WorkingDirectory $InstallDir } catch { }
+    }
 }
 finally {
     try { Stop-Transcript | Out-Null } catch { }
