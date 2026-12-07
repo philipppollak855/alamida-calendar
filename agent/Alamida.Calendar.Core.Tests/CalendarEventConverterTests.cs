@@ -202,4 +202,14 @@ public class TryParseStartTests
         Assert.Equal("verabschiedung", events["260087|verabschiedung"].Details["art"].ToLowerInvariant());
         Assert.True(events["260087|aufbahrung"].IsAllDay);
     }
+
+    [Fact]
+    public void FahrtUmMitternacht_NichtGanztaegig()
+    {
+        Assert.True(CalendarEventConverter.TryParseStart("16.11.2026 00:00", null, out var start, out var hatUhrzeit));
+        Assert.True(hatUhrzeit);
+        Assert.Equal(new DateTime(2026, 11, 16, 0, 0, 0), start);
+        Assert.True(CalendarEventConverter.TryParseStart("16.11.2026", null, out _, out var ohne));
+        Assert.False(ohne);
+    }
 }
