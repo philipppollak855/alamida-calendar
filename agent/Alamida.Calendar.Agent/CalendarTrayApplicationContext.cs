@@ -118,8 +118,11 @@ public sealed class CalendarTrayApplicationContext : ApplicationContext
         _ui?.Post(_ => { _tray.Visible = false; Application.Exit(); }, null);
     }
 
+    private int _updateSucheLaeuft;
+
     private void ManuellesUpdate()
     {
+        if (Interlocked.Exchange(ref _updateSucheLaeuft, 1) == 1) return;
         ShowBalloon("Suche nach Update...", ToolTipIcon.Info);
         _ = Task.Run(async () =>
         {
@@ -139,6 +142,7 @@ public sealed class CalendarTrayApplicationContext : ApplicationContext
                 await BeendeFuerUpdateAsync(msg);
                 return;
             }
+            Interlocked.Exchange(ref _updateSucheLaeuft, 0);
             _ui?.Post(_ => ShowBalloon(msg ?? "Kein Update verfügbar.", ToolTipIcon.Info), null);
         });
     }
