@@ -56,6 +56,17 @@ public sealed class AgentUpdateChecker
         return TryApplySourceUpdate(out message);
     }
 
+    /// <summary>Manuell aus dem Tray-Menü: ohne 12-Stunden-Sperre, mit Rückmeldung auch ohne Update.</summary>
+    public bool TryApplyUpdateManuell(out string? message)
+    {
+        if (IsGitMode())
+        {
+            message = "Im Git-Modus bitte update-agent.bat verwenden.";
+            return false;
+        }
+        return TryApplySourceUpdate(out message, manuell: true);
+    }
+
     // ---- Quellcode-Update: neuester Agent-Stand von GitHub wird mit install.ps1 -Silent gebaut ----
 
     private const string SourceCommitFile = "source-commit.txt";
@@ -63,15 +74,22 @@ public sealed class AgentUpdateChecker
     private static readonly string WorkDir = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AlamidaCalendar");
 
-    private bool TryApplySourceUpdate(out string? message)
+    private bool TryApplySourceUpdate(out string? message, bool manuell = false)
     {
         message = null;
         try
         {
-            if (!IsSourceUpdateAvailable(out var remoteDatum)) return false;
+            if (!IsSourceUpdateAvailable(out var remoteDatum))
+            {
+                if (manuell)
+                    message = RemoteVersion == null
+                        ? "Update-Server nicht erreichbar. Bitte später erneut versuchen."
+                        : $"Der Agent ist aktuell (Stand {LocalVersion}).";
+                return false;
+            }
             var marker = Path.Combine(WorkDir, "update-versuch.txt");
             var versuch = $"{remoteDatum:O}";
-            if (File.Exists(marker))
+            if (!manuell && File.Exists(marker))
             {
                 var alt = File.ReadAllText(marker).Trim();
                 if (alt == versuch && DateTime.Now - File.GetLastWriteTime(marker) < TimeSpan.FromHours(12)) return false;

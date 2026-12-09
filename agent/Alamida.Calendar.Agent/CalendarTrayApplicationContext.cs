@@ -98,10 +98,7 @@ public sealed class CalendarTrayApplicationContext : ApplicationContext
                     var checker = new AgentUpdateChecker(_config.AutoUpdate, AppContext.BaseDirectory);
                     if (checker.TryApplyUpdateNow(out var msg))
                     {
-                        _statusText = msg ?? "Update";
-                        await StatusSendenAsync();
-                        _isRunning = false;
-                        _ui?.Post(_ => { _tray.Visible = false; Application.Exit(); }, null);
+                        await BeendeFuerUpdateAsync(msg);
                         return;
                     }
                 }
@@ -110,6 +107,39 @@ public sealed class CalendarTrayApplicationContext : ApplicationContext
                     Console.WriteLine($"Update-Prüfung: {ex.Message}");
                 }
             }
+        });
+    }
+
+    private async Task BeendeFuerUpdateAsync(string? msg)
+    {
+        _statusText = msg ?? "Update";
+        await StatusSendenAsync();
+        _isRunning = false;
+        _ui?.Post(_ => { _tray.Visible = false; Application.Exit(); }, null);
+    }
+
+    private void ManuellesUpdate()
+    {
+        ShowBalloon("Suche nach Update...", ToolTipIcon.Info);
+        _ = Task.Run(async () =>
+        {
+            string? msg;
+            bool gestartet;
+            try
+            {
+                gestartet = new AgentUpdateChecker(_config.AutoUpdate, AppContext.BaseDirectory).TryApplyUpdateManuell(out msg);
+            }
+            catch (Exception ex)
+            {
+                gestartet = false;
+                msg = $"Update-Suche fehlgeschlagen: {ex.Message}";
+            }
+            if (gestartet)
+            {
+                await BeendeFuerUpdateAsync(msg);
+                return;
+            }
+            _ui?.Post(_ => ShowBalloon(msg ?? "Kein Update verfügbar.", ToolTipIcon.Info), null);
         });
     }
 
@@ -264,6 +294,7 @@ public sealed class CalendarTrayApplicationContext : ApplicationContext
         menu.Items.Add(_statusZeile);
         menu.Items.Add(new ToolStripMenuItem("Status anzeigen…", null, (_, _) => ZeigeStatusDialog()));
         menu.Items.Add(new ToolStripMenuItem("Jetzt synchronisieren", null, (_, _) => _ = SyncJetztAsync()));
+        menu.Items.Add(new ToolStripMenuItem("Nach Update suchen…", null, (_, _) => ManuellesUpdate()));
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(new ToolStripMenuItem("Google Kalender öffnen", null, (_, _) =>
             OeffneUrl("https://calendar.google.com")));
