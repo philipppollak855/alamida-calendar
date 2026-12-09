@@ -725,7 +725,9 @@ try {
         else { Write-Warn "Agent wurde gestartet, laeuft aber nicht (siehe agent-crash.log)." }
     }
     Remove-Item -LiteralPath $BackupDir -Recurse -Force -ErrorAction SilentlyContinue
-    if ($agentLaeuft) {
+    if (-not $saSource) {
+        Set-UiEnde 'Zugangsdatei fehlt' "Das Update ist installiert, aber die Google-Service-Account-Datei fehlt. Bitte INSTALLIEREN.bat starten und die JSON-Datei ausw$([char]0xE4)hlen." 'fehler'
+    } elseif ($agentLaeuft) {
         Set-UiEnde 'Update abgeschlossen' "Der Agent l$([char]0xE4)uft wieder mit dem neuen Stand und gleicht die Termine weiter ab." 'ok'
     } else {
         Set-UiEnde 'Agent startet nicht' "Das Update ist installiert, der Agent l$([char]0xE4)uft aber nicht. Bitte das Desktop-Symbol 'Alamida Kalender Agent' starten." 'fehler'
