@@ -36,13 +36,20 @@ $ConfigDir    = Join-Path $env:APPDATA 'AlamidaCalendar'
 $WorkDir      = Join-Path $env:LOCALAPPDATA 'AlamidaCalendar'
 $UninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\AlamidaCalendarAgent'
 $RunKey       = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+$BackupDir    = "$InstallDir.alt"
 
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 
-function Write-Step([string] $Text) { Write-Host ""; Write-Host "=== $Text ===" -ForegroundColor Cyan }
+function Write-Step([string] $Text) {
+    Write-Host ""; Write-Host "=== $Text ===" -ForegroundColor Cyan
+    if ($Ui -and $Text -match '^(\d)/5\s+(.*)$') {
+        $n = [int]$Matches[1]
+        $Ui.Schritt = $n; $Ui.Prozent = $StepBase[$n]; $Ui.Ziel = $StepBase[$n + 1]; $Ui.Detail = $Matches[2]
+    }
+}
 function Write-Ok([string] $Text) { Write-Host "  OK  $Text" -ForegroundColor Green }
-function Write-Info([string] $Text) { Write-Host "      $Text" }
+function Write-Info([string] $Text) { Write-Host "      $Text"; if ($Ui) { $Ui.Detail = $Text.Trim() } }
 function Write-Warn([string] $Text) { Write-Host "  !!  $Text" -ForegroundColor Yellow }
 
 function Show-Message([string] $Text, [string] $Icon = 'Information') {
@@ -120,11 +127,23 @@ function Remove-DirectoryWithRetry([string] $Path) {
 }
 
 function Stop-Agent {
+    $prefix = $InstallDir.TrimEnd('\') + '\'
     $procs = @(Get-Process -Name $ProcessName -ErrorAction SilentlyContinue)
+    $procs += @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
+        try { $_.Path -and $_.Path.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) } catch { $false } })
     if ($procs.Count -eq 0) { return }
     Write-Info "Beende laufenden Agent..."
     $procs | Stop-Process -Force -ErrorAction SilentlyContinue
-    Start-Sleep -Seconds 1
+    foreach ($p in $procs) { try { [void]$p.WaitForExit(5000) } catch { } }
+    Start-Sleep -Milliseconds 500
+}
+
+function Move-DirectoryWithRetry([string] $From, [string] $To) {
+    for ($i = 0; $i -lt 20; $i++) {
+        try { Move-Item -LiteralPath $From -Destination $To -Force -ErrorAction Stop; return }
+        catch { Start-Sleep -Milliseconds 500 }
+    }
+    throw "Ordner konnte nicht verschoben werden (Datei in Verwendung?): $From"
 }
 
 function New-Shortcut([string] $Path, [string] $Target, [string] $WorkingDir, [string] $Description) {
@@ -304,12 +323,251 @@ function Resolve-CalendarId([string] $Current, [string] $ServiceAccountEmail) {
 }
 
 # ---------------------------------------------------------------------------
+# Update-Fenster (nur beim automatischen Update mit -Silent): eigener UI-Thread,
+# das Skript meldet Fortschritt ueber die synchronisierte Tabelle $Ui.
+# ---------------------------------------------------------------------------
+$Ui = $null
+$StepBase = @(0, 3, 62, 76, 88, 96, 100)
+
+$UpdateUiScript = {
+    param($S)
+    try {
+        Add-Type -AssemblyName System.Windows.Forms
+        Add-Type -AssemblyName System.Drawing
+        [System.Windows.Forms.Application]::EnableVisualStyles()
+        $C = [System.Drawing.Color]
+        $gold = $C::FromArgb(214, 178, 106)
+        $teal = $C::FromArgb(72, 190, 180)
+        $gruen = $C::FromArgb(76, 196, 136)
+        $rot = $C::FromArgb(232, 98, 98)
+        $st = @{ Phase = 0.0; Wert = 0.0; Hover = ''; Ende = $null; Drag = $null }
+        $fBrand = New-Object System.Drawing.Font('Segoe UI', 7.5, [System.Drawing.FontStyle]::Bold)
+        $fTitel = New-Object System.Drawing.Font('Segoe UI Semibold', 15)
+        $fText = New-Object System.Drawing.Font('Segoe UI', 9.5)
+        $fKlein = New-Object System.Drawing.Font('Segoe UI', 8.5)
+        $fKnopf = New-Object System.Drawing.Font('Segoe UI Semibold', 9)
+        $rZu = New-Object System.Drawing.RectangleF(344, 172, 96, 32)
+        $rLog = New-Object System.Drawing.RectangleF(232, 172, 104, 32)
+        $rX = New-Object System.Drawing.RectangleF(422, 10, 28, 28)
+
+        function Get-RundPfad([float] $x, [float] $y, [float] $w, [float] $h, [float] $rad) {
+            $p = New-Object System.Drawing.Drawing2D.GraphicsPath
+            $d = [math]::Min($rad * 2, [math]::Min($w, $h))
+            $p.AddArc($x, $y, $d, $d, 180, 90)
+            $p.AddArc($x + $w - $d, $y, $d, $d, 270, 90)
+            $p.AddArc($x + $w - $d, $y + $h - $d, $d, $d, 0, 90)
+            $p.AddArc($x, $y + $h - $d, $d, $d, 90, 90)
+            $p.CloseFigure()
+            return $p
+        }
+        function Draw-Knopf($g, $r, [string] $text, [bool] $primaer, [bool] $hover) {
+            $pfad = Get-RundPfad $r.X $r.Y $r.Width $r.Height 9
+            if ($primaer) { $a = 215; if ($hover) { $a = 255 }; $b = New-Object System.Drawing.SolidBrush($C::FromArgb($a, $gold)); $fg = $C::FromArgb(24, 22, 18) }
+            else { $a = 22; if ($hover) { $a = 44 }; $b = New-Object System.Drawing.SolidBrush($C::FromArgb($a, 255, 255, 255)); $fg = $C::FromArgb(230, 232, 238) }
+            $g.FillPath($b, $pfad); $b.Dispose(); $pfad.Dispose()
+            $ri = New-Object System.Drawing.Rectangle([int]$r.X, [int]$r.Y, [int]$r.Width, [int]$r.Height)
+            [System.Windows.Forms.TextRenderer]::DrawText($g, $text, $fKnopf, $ri, $fg, [System.Windows.Forms.TextFormatFlags]'HorizontalCenter, VerticalCenter, NoPrefix')
+        }
+
+        $f = New-Object System.Windows.Forms.Form
+        $f.Text = 'Alamida Kalender Agent - Update'
+        $f.FormBorderStyle = 'None'
+        $f.StartPosition = 'Manual'
+        $f.ClientSize = New-Object System.Drawing.Size(460, 220)
+        $wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+        $f.Location = New-Object System.Drawing.Point(($wa.Right - 484), ($wa.Bottom - 244))
+        $f.TopMost = $true
+        $f.BackColor = $C::FromArgb(17, 19, 27)
+        $f.GetType().GetProperty('DoubleBuffered', [System.Reflection.BindingFlags]'NonPublic, Instance').SetValue($f, $true, $null)
+        $f.Region = New-Object System.Drawing.Region((Get-RundPfad 0 0 460 220 18))
+
+        $f.add_Paint({
+            param($sender, $e)
+            $g = $e.Graphics
+            $g.SmoothingMode = 'AntiAlias'
+            $laeuft = $S.Status -eq 'laeuft'
+            $farbe = $gold; if ($S.Status -eq 'ok') { $farbe = $gruen } elseif ($S.Status -eq 'fehler') { $farbe = $rot }
+
+            $bg = New-Object System.Drawing.Drawing2D.LinearGradientBrush((New-Object System.Drawing.Point(0, 0)), (New-Object System.Drawing.Point(460, 220)), $C::FromArgb(32, 36, 52), $C::FromArgb(12, 13, 19))
+            $g.FillRectangle($bg, 0, 0, 460, 220); $bg.Dispose()
+            $glowPfad = New-Object System.Drawing.Drawing2D.GraphicsPath
+            $glowPfad.AddEllipse(-30, -10, 180, 180)
+            $glow = New-Object System.Drawing.Drawing2D.PathGradientBrush($glowPfad)
+            $puls = 50 + 25 * [math]::Sin($st.Phase * 1.6)
+            $glow.CenterColor = $C::FromArgb([int]$puls, $farbe)
+            $glow.SurroundColors = [System.Drawing.Color[]]@($C::FromArgb(0, $farbe))
+            $g.FillPath($glow, $glowPfad); $glow.Dispose(); $glowPfad.Dispose()
+            $linie = New-Object System.Drawing.Drawing2D.LinearGradientBrush((New-Object System.Drawing.Point(0, 0)), (New-Object System.Drawing.Point(460, 0)), $farbe, $teal)
+            $g.FillRectangle($linie, 0, 0, 460, 3); $linie.Dispose()
+            $rahmen = New-Object System.Drawing.Pen($C::FromArgb(28, 255, 255, 255), 1)
+            $rp = Get-RundPfad 0.5 0.5 459 219 18; $g.DrawPath($rahmen, $rp); $rp.Dispose(); $rahmen.Dispose()
+
+            $ring = New-Object System.Drawing.Pen($C::FromArgb(38, 255, 255, 255), 5)
+            $g.DrawEllipse($ring, 34, 54, 52, 52); $ring.Dispose()
+            if ($laeuft) {
+                $arc = New-Object System.Drawing.Pen($farbe, 5)
+                $arc.StartCap = 'Round'; $arc.EndCap = 'Round'
+                $g.DrawArc($arc, 34, 54, 52, 52, [float](($st.Phase * 260) % 360), [float](80 + 55 * [math]::Sin($st.Phase * 1.3)))
+                $arc.Dispose()
+            } else {
+                $b = New-Object System.Drawing.SolidBrush($farbe); $g.FillEllipse($b, 34, 54, 52, 52); $b.Dispose()
+                $p = New-Object System.Drawing.Pen($C::White, 4.5)
+                $p.StartCap = 'Round'; $p.EndCap = 'Round'; $p.LineJoin = 'Round'
+                if ($S.Status -eq 'ok') {
+                    $g.DrawLines($p, [System.Drawing.PointF[]]@((New-Object System.Drawing.PointF(47, 81)), (New-Object System.Drawing.PointF(56, 90)), (New-Object System.Drawing.PointF(73, 70))))
+                } else {
+                    $g.DrawLine($p, 50, 70, 70, 90); $g.DrawLine($p, 70, 70, 50, 90)
+                }
+                $p.Dispose()
+            }
+
+            [System.Windows.Forms.TextRenderer]::DrawText($g, 'ALAMIDA KALENDER  |  AGENT', $fBrand, (New-Object System.Drawing.Point(106, 22)), $gold)
+            [System.Windows.Forms.TextRenderer]::DrawText($g, [string]$S.Titel, $fTitel, (New-Object System.Drawing.Point(104, 38)), $C::White)
+            $rText = New-Object System.Drawing.Rectangle(107, 72, 330, 42)
+            [System.Windows.Forms.TextRenderer]::DrawText($g, [string]$S.Detail, $fText, $rText, $C::FromArgb(176, 182, 198), [System.Windows.Forms.TextFormatFlags]'WordBreak, EndEllipsis, NoPrefix')
+
+            $spur = Get-RundPfad 108 124 320 6 3
+            $sb = New-Object System.Drawing.SolidBrush($C::FromArgb(30, 255, 255, 255)); $g.FillPath($sb, $spur); $sb.Dispose(); $spur.Dispose()
+            $w = [math]::Max(6, 320 * $st.Wert / 100)
+            $balken = Get-RundPfad 108 124 $w 6 3
+            $ende = $teal; if (-not $laeuft) { $ende = $farbe }
+            $lg = New-Object System.Drawing.Drawing2D.LinearGradientBrush((New-Object System.Drawing.RectangleF(108, 124, 320, 6)), $farbe, $ende, [float]0)
+            $g.FillPath($lg, $balken); $lg.Dispose()
+            if ($laeuft) {
+                $sx = 108 + (($st.Phase * 140) % ($w + 80)) - 80
+                $g.SetClip($balken)
+                $sh = New-Object System.Drawing.Drawing2D.LinearGradientBrush((New-Object System.Drawing.RectangleF($sx, 124, 80, 6)), $C::FromArgb(0, 255, 255, 255), $C::FromArgb(0, 255, 255, 255), [float]0)
+                $blend = New-Object System.Drawing.Drawing2D.ColorBlend(3)
+                $blend.Colors = [System.Drawing.Color[]]@($C::FromArgb(0, 255, 255, 255), $C::FromArgb(150, 255, 255, 255), $C::FromArgb(0, 255, 255, 255))
+                $blend.Positions = [single[]]@(0, 0.5, 1)
+                $sh.InterpolationColors = $blend
+                $g.FillRectangle($sh, $sx, 124, 80, 6); $sh.Dispose()
+                $g.ResetClip()
+            }
+            $balken.Dispose()
+
+            $links = "Schritt $($S.Schritt) von 5"
+            if (-not $laeuft -and $S.Stand) { $links = "Stand $($S.Stand)" } elseif (-not $laeuft) { $links = '' }
+            [System.Windows.Forms.TextRenderer]::DrawText($g, $links, $fKlein, (New-Object System.Drawing.Point(106, 136)), $C::FromArgb(130, 138, 156))
+            $rProz = New-Object System.Drawing.Rectangle(328, 136, 102, 18)
+            [System.Windows.Forms.TextRenderer]::DrawText($g, "$([int]$st.Wert) %", $fKlein, $rProz, $C::FromArgb(130, 138, 156), [System.Windows.Forms.TextFormatFlags]'Right')
+
+            if (-not $laeuft) {
+                Draw-Knopf $g $rZu "Schlie$([char]0xDF)en" $true ($st.Hover -eq 'zu')
+                if ($S.Status -eq 'fehler') { Draw-Knopf $g $rLog 'Protokoll' $false ($st.Hover -eq 'log') }
+                if ($S.Status -eq 'ok' -and $st.Ende) {
+                    $rest = [math]::Max(0, [int][math]::Ceiling(($st.Ende - (Get-Date)).TotalSeconds))
+                    [System.Windows.Forms.TextRenderer]::DrawText($g, "schlie$([char]0xDF)t in $rest s", $fKlein, (New-Object System.Drawing.Point(106, 180)), $C::FromArgb(110, 118, 136))
+                }
+            }
+            $xa = 70; if ($st.Hover -eq 'x') { $xa = 200 }
+            $xp = New-Object System.Drawing.Pen($C::FromArgb($xa, 255, 255, 255), 1.6)
+            $g.DrawLine($xp, 431, 19, 441, 29); $g.DrawLine($xp, 441, 19, 431, 29); $xp.Dispose()
+        })
+
+        $f.add_MouseMove({
+            param($sender, $e)
+            if ($st.Drag -and $e.Button -eq 'Left') {
+                $f.Location = New-Object System.Drawing.Point(($f.Left + $e.X - $st.Drag.X), ($f.Top + $e.Y - $st.Drag.Y))
+                return
+            }
+            $pt = New-Object System.Drawing.PointF($e.X, $e.Y)
+            $h = ''
+            if ($rX.Contains($pt)) { $h = 'x' }
+            elseif ($S.Status -ne 'laeuft' -and $rZu.Contains($pt)) { $h = 'zu' }
+            elseif ($S.Status -eq 'fehler' -and $rLog.Contains($pt)) { $h = 'log' }
+            $st.Hover = $h
+            if ($h) { $f.Cursor = [System.Windows.Forms.Cursors]::Hand } else { $f.Cursor = [System.Windows.Forms.Cursors]::Default }
+        })
+        $f.add_MouseDown({ param($sender, $e); if (-not $st.Hover) { $st.Drag = $e.Location } })
+        $f.add_MouseUp({ $st.Drag = $null })
+        $f.add_MouseClick({
+            param($sender, $e)
+            if ($st.Hover -eq 'x' -or $st.Hover -eq 'zu') { $f.Close() }
+            elseif ($st.Hover -eq 'log') { try { Start-Process notepad.exe -ArgumentList "`"$($S.Log)`"" } catch { } }
+        })
+
+        $timer = New-Object System.Windows.Forms.Timer
+        $timer.Interval = 33
+        $timer.add_Tick({
+            $st.Phase += 0.05
+            if ($S.Status -eq 'laeuft') {
+                $ziel = [double]$S.Prozent; $max = [double]$S.Ziel - 1
+                if ($st.Wert -lt $ziel) { $st.Wert += ($ziel - $st.Wert) * 0.12 }
+                elseif ($st.Wert -lt $max) { $st.Wert += ($max - $st.Wert) * 0.004 }
+            } else {
+                if ($S.Status -eq 'ok') { $st.Wert += (100 - $st.Wert) * 0.15 }
+                if (-not $st.Ende) {
+                    $sek = 600; if ($S.Status -eq 'ok') { $sek = 10 }
+                    $st.Ende = (Get-Date).AddSeconds($sek)
+                    $f.Activate()
+                }
+                if ((Get-Date) -gt $st.Ende) { $f.Close() }
+            }
+            $f.Invalidate()
+        })
+        $f.add_Shown({ $timer.Start() })
+        $f.add_FormClosed({ $timer.Stop() })
+        [System.Windows.Forms.Application]::Run($f)
+    } catch {
+    } finally {
+        $S.Geschlossen = $true
+    }
+}
+
+function Start-UpdateUi {
+    $s = [hashtable]::Synchronized(@{
+        Titel = 'Update wird installiert'; Detail = 'Neuester Stand wird von GitHub geladen ...'
+        Schritt = 1; Prozent = 2; Ziel = $StepBase[2]; Status = 'laeuft'; Stand = ''; Log = $logPath; Geschlossen = $false
+    })
+    $rs = [runspacefactory]::CreateRunspace()
+    $rs.ApartmentState = 'STA'
+    $rs.ThreadOptions = 'ReuseThread'
+    $rs.Open()
+    $ps = [powershell]::Create()
+    $ps.Runspace = $rs
+    [void]$ps.AddScript($UpdateUiScript).AddArgument($s)
+    [void]$ps.BeginInvoke()
+    return $s
+}
+
+function Set-UiEnde([string] $Titel, [string] $Detail, [string] $Status) {
+    if (-not $Ui) { return }
+    $Ui.Titel = $Titel; $Ui.Detail = $Detail; $Ui.Status = $Status
+}
+
+function Wait-UpdateUi([int] $Sekunden) {
+    if (-not $Ui) { return }
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    while (-not $Ui.Geschlossen -and $sw.Elapsed.TotalSeconds -lt $Sekunden) { Start-Sleep -Milliseconds 250 }
+}
+
+# Startet den Agenten und prueft, dass er nach dem Start auch laeuft.
+function Start-AgentGeprueft([string] $Exe) {
+    if (-not (Test-Path -LiteralPath $Exe)) { return $false }
+    if (-not (Get-Process -Name $ProcessName -ErrorAction SilentlyContinue)) {
+        try { Start-Process -FilePath $Exe -WorkingDirectory (Split-Path $Exe -Parent) } catch { return $false }
+    }
+    for ($i = 0; $i -lt 40; $i++) {
+        Start-Sleep -Milliseconds 500
+        if (Get-Process -Name $ProcessName -ErrorAction SilentlyContinue) {
+            Start-Sleep -Seconds 4
+            return [bool](Get-Process -Name $ProcessName -ErrorAction SilentlyContinue)
+        }
+    }
+    return $false
+}
+
+# ---------------------------------------------------------------------------
 # Installation
 # ---------------------------------------------------------------------------
 New-Item -ItemType Directory -Path $ConfigDir -Force | Out-Null
 New-Item -ItemType Directory -Path $WorkDir -Force | Out-Null
 $logPath = Join-Path $ConfigDir 'install.log'
 try { Start-Transcript -Path $logPath -Force | Out-Null } catch { }
+if ($Silent) { try { $Ui = Start-UpdateUi } catch { $Ui = $null } }
+$dateienErsetzt = $false
+$agentLaeuft = $false
 
 try {
     Write-Host "==========================================================" -ForegroundColor Cyan
@@ -323,13 +581,17 @@ try {
         Write-Ok "Fertiges Installationspaket gefunden"
     } else {
         Write-Info "Quellcode: $($source.Root)"
+        if ($Ui -and $source.Commit -and $source.Commit.Sha) { $Ui.Stand = $source.Commit.Sha.Substring(0, 7) }
         $appSource = Build-Agent $source.Root $source.Commit
         Write-Ok "Agent gebaut"
     }
 
     Write-Step "2/5 Installieren nach $InstallDir"
     Stop-Agent
-    Remove-DirectoryWithRetry $InstallDir
+    # Bisherige Version zur Seite legen statt loeschen: schlaegt etwas fehl, wird sie wiederhergestellt.
+    Remove-DirectoryWithRetry $BackupDir
+    if (Test-Path -LiteralPath $InstallDir) { Move-DirectoryWithRetry $InstallDir $BackupDir }
+    $dateienErsetzt = $true
     New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
     Copy-Item -Path (Join-Path $appSource '*') -Destination $InstallDir -Recurse -Force
     foreach ($s in @('uninstall.ps1', 'apply-agent-release.ps1')) {
@@ -342,6 +604,7 @@ try {
     Get-ChildItem -LiteralPath $InstallDir -Recurse -File | Unblock-File -ErrorAction SilentlyContinue
     $exePath = Join-Path $InstallDir $ExeName
     if (-not (Test-Path -LiteralPath $exePath)) { throw "$ExeName fehlt nach dem Kopieren." }
+    $dateienErsetzt = $false
     Write-Ok "Dateien kopiert"
 
     Write-Step "3/5 Konfiguration ($ConfigDir)"
@@ -453,11 +716,21 @@ try {
     Write-Step "5/5 Agent starten"
     if ($NoStart) {
         Write-Info "Uebersprungen (-NoStart)."
-    } elseif (-not $saSource) {
+    } elseif (-not $saSource -and -not $Silent) {
         Write-Warn "Nicht gestartet - zuerst Service-Account-Datei hinterlegen."
     } else {
-        Start-Process -FilePath $exePath -WorkingDirectory $InstallDir
-        Write-Ok "Agent laeuft (Tray-Symbol unten rechts)"
+        if ($Ui) { $Ui.Detail = 'Agent wird neu gestartet ...' }
+        $agentLaeuft = Start-AgentGeprueft $exePath
+        if ($agentLaeuft) { Write-Ok "Agent laeuft (Tray-Symbol unten rechts)" }
+        else { Write-Warn "Agent wurde gestartet, laeuft aber nicht (siehe agent-crash.log)." }
+    }
+    Remove-Item -LiteralPath $BackupDir -Recurse -Force -ErrorAction SilentlyContinue
+    if (-not $saSource) {
+        Set-UiEnde 'Zugangsdatei fehlt' "Das Update ist installiert, aber die Google-Service-Account-Datei fehlt. Bitte INSTALLIEREN.bat starten und die JSON-Datei ausw$([char]0xE4)hlen." 'fehler'
+    } elseif ($agentLaeuft) {
+        Set-UiEnde 'Update abgeschlossen' "Der Agent l$([char]0xE4)uft wieder mit dem neuen Stand und gleicht die Termine weiter ab." 'ok'
+    } else {
+        Set-UiEnde 'Agent startet nicht' "Das Update ist installiert, der Agent l$([char]0xE4)uft aber nicht. Bitte das Desktop-Symbol 'Alamida Kalender Agent' starten." 'fehler'
     }
 
     Write-Host ""
@@ -475,13 +748,28 @@ catch {
     Write-Host "Protokoll: $logPath" -ForegroundColor Yellow
     Show-Message "Installation fehlgeschlagen:`n`n$($_.Exception.Message)`n`nProtokoll: $logPath" 'Error'
     $exitCode = 1
+    $fehler = $_.Exception.Message
+    if ($dateienErsetzt -and (Test-Path -LiteralPath $BackupDir)) {
+        try {
+            Remove-DirectoryWithRetry $InstallDir
+            Move-DirectoryWithRetry $BackupDir $InstallDir
+            Write-Info "Bisherige Version wiederhergestellt"
+        } catch { Write-Warn "Wiederherstellen fehlgeschlagen: $($_.Exception.Message)" }
+    }
     # Auto-Update: der Agent hat sich fuer das Update beendet - bisherige Version wieder starten.
-    $altExe = Join-Path $InstallDir $ExeName
-    if ($Silent -and -not $NoStart -and (Test-Path -LiteralPath $altExe) -and -not (Get-Process -Name $ProcessName -ErrorAction SilentlyContinue)) {
-        try { Start-Process -FilePath $altExe -WorkingDirectory $InstallDir } catch { }
+    if ($Silent -and -not $NoStart) {
+        $agentLaeuft = Start-AgentGeprueft (Join-Path $InstallDir $ExeName)
+        $hinweis = 'Bitte das Desktop-Symbol starten.'
+        if ($agentLaeuft) { $hinweis = "Die bisherige Version l$([char]0xE4)uft weiter." }
+        Set-UiEnde 'Update fehlgeschlagen' "$fehler  $hinweis" 'fehler'
     }
 }
 finally {
     try { Stop-Transcript | Out-Null } catch { }
 }
+if ($Silent -and -not $NoStart -and -not (Get-Process -Name $ProcessName -ErrorAction SilentlyContinue)) {
+    $exeNotfall = Join-Path $InstallDir $ExeName
+    if (Test-Path -LiteralPath $exeNotfall) { try { Start-Process -FilePath $exeNotfall -WorkingDirectory $InstallDir } catch { } }
+}
+if ($Ui) { if ($exitCode -eq 0 -and $agentLaeuft) { Wait-UpdateUi 15 } else { Wait-UpdateUi 900 } }
 if ($PSCommandPath) { exit $exitCode }
