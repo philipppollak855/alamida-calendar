@@ -126,6 +126,19 @@ function Remove-DirectoryWithRetry([string] $Path) {
     throw "Ordner konnte nicht geloescht werden (Datei in Verwendung?): $Path"
 }
 
+# Leert einen Ordner, ohne ihn selbst zu loeschen oder umzubenennen (klappt auch,
+# wenn Explorer oder ein Virenscanner den Ordner selbst offen haelt).
+function Clear-DirectoryWithRetry([string] $Path) {
+    if (-not (Test-Path -LiteralPath $Path)) { New-Item -ItemType Directory -Path $Path -Force | Out-Null; return }
+    for ($i = 0; $i -lt 20; $i++) {
+        try {
+            Get-ChildItem -LiteralPath $Path -Force | Remove-Item -Recurse -Force -ErrorAction Stop
+            return
+        } catch { Start-Sleep -Milliseconds 500 }
+    }
+    throw "Programmdateien sind noch in Verwendung. Bitte den PC neu starten, danach laeuft das Update von selbst."
+}
+
 function Stop-Agent {
     $prefix = $InstallDir.TrimEnd('\') + '\'
     $procs = @(Get-Process -Name $ProcessName -ErrorAction SilentlyContinue)
@@ -138,12 +151,9 @@ function Stop-Agent {
     Start-Sleep -Milliseconds 500
 }
 
-function Move-DirectoryWithRetry([string] $From, [string] $To) {
-    for ($i = 0; $i -lt 20; $i++) {
-        try { Move-Item -LiteralPath $From -Destination $To -Force -ErrorAction Stop; return }
-        catch { Start-Sleep -Milliseconds 500 }
-    }
-    throw "Ordner konnte nicht verschoben werden (Datei in Verwendung?): $From"
+function Copy-DirectoryContent([string] $From, [string] $To) {
+    New-Item -ItemType Directory -Path $To -Force | Out-Null
+    Copy-Item -Path (Join-Path $From '*') -Destination $To -Recurse -Force
 }
 
 function New-Shortcut([string] $Path, [string] $Target, [string] $WorkingDir, [string] $Description) {
@@ -346,8 +356,8 @@ $UpdateUiScript = {
         $fText = New-Object System.Drawing.Font('Segoe UI', 9.5)
         $fKlein = New-Object System.Drawing.Font('Segoe UI', 8.5)
         $fKnopf = New-Object System.Drawing.Font('Segoe UI Semibold', 9)
-        $rZu = New-Object System.Drawing.RectangleF(344, 172, 96, 32)
-        $rLog = New-Object System.Drawing.RectangleF(232, 172, 104, 32)
+        $rZu = New-Object System.Drawing.RectangleF(344, 196, 96, 32)
+        $rLog = New-Object System.Drawing.RectangleF(232, 196, 104, 32)
         $rX = New-Object System.Drawing.RectangleF(422, 10, 28, 28)
 
         function Get-RundPfad([float] $x, [float] $y, [float] $w, [float] $h, [float] $rad) {
@@ -373,13 +383,13 @@ $UpdateUiScript = {
         $f.Text = 'Alamida Kalender Agent - Update'
         $f.FormBorderStyle = 'None'
         $f.StartPosition = 'Manual'
-        $f.ClientSize = New-Object System.Drawing.Size(460, 220)
+        $f.ClientSize = New-Object System.Drawing.Size(460, 246)
         $wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
-        $f.Location = New-Object System.Drawing.Point(($wa.Right - 484), ($wa.Bottom - 244))
+        $f.Location = New-Object System.Drawing.Point(($wa.Right - 484), ($wa.Bottom - 270))
         $f.TopMost = $true
         $f.BackColor = $C::FromArgb(17, 19, 27)
         $f.GetType().GetProperty('DoubleBuffered', [System.Reflection.BindingFlags]'NonPublic, Instance').SetValue($f, $true, $null)
-        $f.Region = New-Object System.Drawing.Region((Get-RundPfad 0 0 460 220 18))
+        $f.Region = New-Object System.Drawing.Region((Get-RundPfad 0 0 460 246 18))
 
         $f.add_Paint({
             param($sender, $e)
@@ -388,8 +398,8 @@ $UpdateUiScript = {
             $laeuft = $S.Status -eq 'laeuft'
             $farbe = $gold; if ($S.Status -eq 'ok') { $farbe = $gruen } elseif ($S.Status -eq 'fehler') { $farbe = $rot }
 
-            $bg = New-Object System.Drawing.Drawing2D.LinearGradientBrush((New-Object System.Drawing.Point(0, 0)), (New-Object System.Drawing.Point(460, 220)), $C::FromArgb(32, 36, 52), $C::FromArgb(12, 13, 19))
-            $g.FillRectangle($bg, 0, 0, 460, 220); $bg.Dispose()
+            $bg = New-Object System.Drawing.Drawing2D.LinearGradientBrush((New-Object System.Drawing.Point(0, 0)), (New-Object System.Drawing.Point(460, 246)), $C::FromArgb(32, 36, 52), $C::FromArgb(12, 13, 19))
+            $g.FillRectangle($bg, 0, 0, 460, 246); $bg.Dispose()
             $glowPfad = New-Object System.Drawing.Drawing2D.GraphicsPath
             $glowPfad.AddEllipse(-30, -10, 180, 180)
             $glow = New-Object System.Drawing.Drawing2D.PathGradientBrush($glowPfad)
@@ -400,7 +410,7 @@ $UpdateUiScript = {
             $linie = New-Object System.Drawing.Drawing2D.LinearGradientBrush((New-Object System.Drawing.Point(0, 0)), (New-Object System.Drawing.Point(460, 0)), $farbe, $teal)
             $g.FillRectangle($linie, 0, 0, 460, 3); $linie.Dispose()
             $rahmen = New-Object System.Drawing.Pen($C::FromArgb(28, 255, 255, 255), 1)
-            $rp = Get-RundPfad 0.5 0.5 459 219 18; $g.DrawPath($rahmen, $rp); $rp.Dispose(); $rahmen.Dispose()
+            $rp = Get-RundPfad 0.5 0.5 459 245 18; $g.DrawPath($rahmen, $rp); $rp.Dispose(); $rahmen.Dispose()
 
             $ring = New-Object System.Drawing.Pen($C::FromArgb(38, 255, 255, 255), 5)
             $g.DrawEllipse($ring, 34, 54, 52, 52); $ring.Dispose()
@@ -423,33 +433,33 @@ $UpdateUiScript = {
 
             [System.Windows.Forms.TextRenderer]::DrawText($g, 'ALAMIDA KALENDER  |  AGENT', $fBrand, (New-Object System.Drawing.Point(106, 22)), $gold)
             [System.Windows.Forms.TextRenderer]::DrawText($g, [string]$S.Titel, $fTitel, (New-Object System.Drawing.Point(104, 38)), $C::White)
-            $rText = New-Object System.Drawing.Rectangle(107, 72, 330, 42)
+            $rText = New-Object System.Drawing.Rectangle(107, 72, 330, 66)
             [System.Windows.Forms.TextRenderer]::DrawText($g, [string]$S.Detail, $fText, $rText, $C::FromArgb(176, 182, 198), [System.Windows.Forms.TextFormatFlags]'WordBreak, EndEllipsis, NoPrefix')
 
-            $spur = Get-RundPfad 108 124 320 6 3
+            $spur = Get-RundPfad 108 148 320 6 3
             $sb = New-Object System.Drawing.SolidBrush($C::FromArgb(30, 255, 255, 255)); $g.FillPath($sb, $spur); $sb.Dispose(); $spur.Dispose()
             $w = [math]::Max(6, 320 * $st.Wert / 100)
-            $balken = Get-RundPfad 108 124 $w 6 3
+            $balken = Get-RundPfad 108 148 $w 6 3
             $ende = $teal; if (-not $laeuft) { $ende = $farbe }
-            $lg = New-Object System.Drawing.Drawing2D.LinearGradientBrush((New-Object System.Drawing.RectangleF(108, 124, 320, 6)), $farbe, $ende, [float]0)
+            $lg = New-Object System.Drawing.Drawing2D.LinearGradientBrush((New-Object System.Drawing.RectangleF(108, 148, 320, 6)), $farbe, $ende, [float]0)
             $g.FillPath($lg, $balken); $lg.Dispose()
             if ($laeuft) {
                 $sx = 108 + (($st.Phase * 140) % ($w + 80)) - 80
                 $g.SetClip($balken)
-                $sh = New-Object System.Drawing.Drawing2D.LinearGradientBrush((New-Object System.Drawing.RectangleF($sx, 124, 80, 6)), $C::FromArgb(0, 255, 255, 255), $C::FromArgb(0, 255, 255, 255), [float]0)
+                $sh = New-Object System.Drawing.Drawing2D.LinearGradientBrush((New-Object System.Drawing.RectangleF($sx, 148, 80, 6)), $C::FromArgb(0, 255, 255, 255), $C::FromArgb(0, 255, 255, 255), [float]0)
                 $blend = New-Object System.Drawing.Drawing2D.ColorBlend(3)
                 $blend.Colors = [System.Drawing.Color[]]@($C::FromArgb(0, 255, 255, 255), $C::FromArgb(150, 255, 255, 255), $C::FromArgb(0, 255, 255, 255))
                 $blend.Positions = [single[]]@(0, 0.5, 1)
                 $sh.InterpolationColors = $blend
-                $g.FillRectangle($sh, $sx, 124, 80, 6); $sh.Dispose()
+                $g.FillRectangle($sh, $sx, 148, 80, 6); $sh.Dispose()
                 $g.ResetClip()
             }
             $balken.Dispose()
 
             $links = "Schritt $($S.Schritt) von 5"
             if (-not $laeuft -and $S.Stand) { $links = "Stand $($S.Stand)" } elseif (-not $laeuft) { $links = '' }
-            [System.Windows.Forms.TextRenderer]::DrawText($g, $links, $fKlein, (New-Object System.Drawing.Point(106, 136)), $C::FromArgb(130, 138, 156))
-            $rProz = New-Object System.Drawing.Rectangle(328, 136, 102, 18)
+            [System.Windows.Forms.TextRenderer]::DrawText($g, $links, $fKlein, (New-Object System.Drawing.Point(106, 160)), $C::FromArgb(130, 138, 156))
+            $rProz = New-Object System.Drawing.Rectangle(328, 160, 102, 18)
             [System.Windows.Forms.TextRenderer]::DrawText($g, "$([int]$st.Wert) %", $fKlein, $rProz, $C::FromArgb(130, 138, 156), [System.Windows.Forms.TextFormatFlags]'Right')
 
             if (-not $laeuft) {
@@ -457,7 +467,7 @@ $UpdateUiScript = {
                 if ($S.Status -eq 'fehler') { Draw-Knopf $g $rLog 'Protokoll' $false ($st.Hover -eq 'log') }
                 if ($S.Status -eq 'ok' -and $st.Ende) {
                     $rest = [math]::Max(0, [int][math]::Ceiling(($st.Ende - (Get-Date)).TotalSeconds))
-                    [System.Windows.Forms.TextRenderer]::DrawText($g, "schlie$([char]0xDF)t in $rest s", $fKlein, (New-Object System.Drawing.Point(106, 180)), $C::FromArgb(110, 118, 136))
+                    [System.Windows.Forms.TextRenderer]::DrawText($g, "schlie$([char]0xDF)t in $rest s", $fKlein, (New-Object System.Drawing.Point(106, 204)), $C::FromArgb(110, 118, 136))
                 }
             }
             $xa = 70; if ($st.Hover -eq 'x') { $xa = 200 }
@@ -588,11 +598,11 @@ try {
 
     Write-Step "2/5 Installieren nach $InstallDir"
     Stop-Agent
-    # Bisherige Version zur Seite legen statt loeschen: schlaegt etwas fehl, wird sie wiederhergestellt.
+    # Bisherige Version sichern (Kopie): schlaegt etwas fehl, wird sie wiederhergestellt.
     Remove-DirectoryWithRetry $BackupDir
-    if (Test-Path -LiteralPath $InstallDir) { Move-DirectoryWithRetry $InstallDir $BackupDir }
+    if (Test-Path -LiteralPath (Join-Path $InstallDir $ExeName)) { Copy-DirectoryContent $InstallDir $BackupDir }
     $dateienErsetzt = $true
-    New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
+    Clear-DirectoryWithRetry $InstallDir
     Copy-Item -Path (Join-Path $appSource '*') -Destination $InstallDir -Recurse -Force
     foreach ($s in @('uninstall.ps1', 'apply-agent-release.ps1')) {
         $candidates = @()
@@ -749,16 +759,22 @@ catch {
     Show-Message "Installation fehlgeschlagen:`n`n$($_.Exception.Message)`n`nProtokoll: $logPath" 'Error'
     $exitCode = 1
     $fehler = $_.Exception.Message
+    $altExe = Join-Path $InstallDir $ExeName
     if ($dateienErsetzt -and (Test-Path -LiteralPath $BackupDir)) {
         try {
-            Remove-DirectoryWithRetry $InstallDir
-            Move-DirectoryWithRetry $BackupDir $InstallDir
+            try { Clear-DirectoryWithRetry $InstallDir } catch { }
+            Copy-DirectoryContent $BackupDir $InstallDir
+            Remove-Item -LiteralPath $BackupDir -Recurse -Force -ErrorAction SilentlyContinue
             Write-Info "Bisherige Version wiederhergestellt"
-        } catch { Write-Warn "Wiederherstellen fehlgeschlagen: $($_.Exception.Message)" }
+        } catch {
+            # z. B. Datei noch "zum Loeschen markiert": dann direkt aus der Sicherung starten
+            Write-Warn "Wiederherstellen fehlgeschlagen: $($_.Exception.Message)"
+            $altExe = Join-Path $BackupDir $ExeName
+        }
     }
     # Auto-Update: der Agent hat sich fuer das Update beendet - bisherige Version wieder starten.
     if ($Silent -and -not $NoStart) {
-        $agentLaeuft = Start-AgentGeprueft (Join-Path $InstallDir $ExeName)
+        $agentLaeuft = Start-AgentGeprueft $altExe
         $hinweis = 'Bitte das Desktop-Symbol starten.'
         if ($agentLaeuft) { $hinweis = "Die bisherige Version l$([char]0xE4)uft weiter." }
         Set-UiEnde 'Update fehlgeschlagen' "$fehler  $hinweis" 'fehler'
