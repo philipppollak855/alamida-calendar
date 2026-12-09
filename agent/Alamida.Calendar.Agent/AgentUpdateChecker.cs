@@ -60,10 +60,7 @@ public sealed class AgentUpdateChecker
     public bool TryApplyUpdateManuell(out string? message)
     {
         if (IsGitMode())
-        {
-            message = "Im Git-Modus bitte update-agent.bat verwenden.";
-            return false;
-        }
+            return TryApplyGitUpdate(out message);
         return TryApplySourceUpdate(out message, manuell: true);
     }
 
