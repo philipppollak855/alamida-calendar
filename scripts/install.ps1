@@ -759,17 +759,22 @@ catch {
     Show-Message "Installation fehlgeschlagen:`n`n$($_.Exception.Message)`n`nProtokoll: $logPath" 'Error'
     $exitCode = 1
     $fehler = $_.Exception.Message
+    $altExe = Join-Path $InstallDir $ExeName
     if ($dateienErsetzt -and (Test-Path -LiteralPath $BackupDir)) {
         try {
             try { Clear-DirectoryWithRetry $InstallDir } catch { }
             Copy-DirectoryContent $BackupDir $InstallDir
             Remove-Item -LiteralPath $BackupDir -Recurse -Force -ErrorAction SilentlyContinue
             Write-Info "Bisherige Version wiederhergestellt"
-        } catch { Write-Warn "Wiederherstellen fehlgeschlagen: $($_.Exception.Message)" }
+        } catch {
+            # z. B. Datei noch "zum Loeschen markiert": dann direkt aus der Sicherung starten
+            Write-Warn "Wiederherstellen fehlgeschlagen: $($_.Exception.Message)"
+            $altExe = Join-Path $BackupDir $ExeName
+        }
     }
     # Auto-Update: der Agent hat sich fuer das Update beendet - bisherige Version wieder starten.
     if ($Silent -and -not $NoStart) {
-        $agentLaeuft = Start-AgentGeprueft (Join-Path $InstallDir $ExeName)
+        $agentLaeuft = Start-AgentGeprueft $altExe
         $hinweis = 'Bitte das Desktop-Symbol starten.'
         if ($agentLaeuft) { $hinweis = "Die bisherige Version l$([char]0xE4)uft weiter." }
         Set-UiEnde 'Update fehlgeschlagen' "$fehler  $hinweis" 'fehler'
