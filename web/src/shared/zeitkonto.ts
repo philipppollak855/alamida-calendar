@@ -253,9 +253,13 @@ export function berichtZeile(p: Personal, abw: Abwesenheit[], d: ZeitkontoDaten,
 
 const aktiv = (p: Personal, monat: string) => p.eintritt.slice(0, 7) <= monat && (!p.austritt || p.austritt.slice(0, 7) >= monat);
 
+/** Im Bericht, wenn im Berichtsmonat oder in einem der Monate beschäftigt, aus denen Überstunden bzw. Fehltage kommen. */
+export const imBericht = (p: Personal, monat: string, e: ZeitkontoEinstellungen) =>
+  [0, e.verschiebungUe, e.verschiebungAbw].some((n) => aktiv(p, monatPlus(monat, n)));
+
 /** Monatsbericht: nur abgeschlossene Monate, nach Gruppe sortiert (Standard zuletzt), innerhalb der Gruppe in Personal-Reihenfolge. */
 export function monatsbericht(personal: Personal[], abw: Abwesenheit[], d: ZeitkontoDaten, monat: string, nurAbgeschlossen = true): { gruppe: string; zeilen: BerichtZeile[] }[] {
-  const zeilen = personal.filter((p) => aktiv(p, monat)).map((p) => berichtZeile(p, abw, d, monat)).filter((z) => !nurAbgeschlossen || z.abgeschlossen);
+  const zeilen = personal.filter((p) => imBericht(p, monat, d.einstellungen)).map((p) => berichtZeile(p, abw, d, monat)).filter((z) => !nurAbgeschlossen || z.abgeschlossen);
   const gruppen = [...new Set(zeilen.map((z) => z.gruppe))].sort((a, b) => (a === OHNE_GRUPPE ? 1 : b === OHNE_GRUPPE ? -1 : a.localeCompare(b, 'de')));
   return gruppen.map((g) => ({ gruppe: g, zeilen: zeilen.filter((z) => z.gruppe === g) }));
 }

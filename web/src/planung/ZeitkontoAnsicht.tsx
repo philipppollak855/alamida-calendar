@@ -13,6 +13,7 @@ import {
   monatText,
   nachtragCsv,
   nachtragText,
+  imBericht,
   runden,
   type BerichtArchiv,
   type BerichtGruppen,
@@ -167,8 +168,8 @@ export default function ZeitkontoAnsicht({ d, onDaten }: { d: AbwesenheitDaten; 
 
   const externe = useMemo(() => new Set(d.externe ?? []), [d.externe]);
   const personal = useMemo(
-    () => d.personal.filter((p) => !externe.has(p.email) && p.eintritt.slice(0, 7) <= monat && (!p.austritt || p.austritt.slice(0, 7) >= monat)),
-    [d.personal, externe, monat],
+    () => zk ? d.personal.filter((p) => !externe.has(p.email) && imBericht(p, monat, zk.einstellungen)) : [],
+    [d.personal, externe, monat, zk],
   );
   if (!zk) return meldung ? <div className="banner fehler">{meldung.text}</div> : <p className="leer">Lädt …</p>;
 
