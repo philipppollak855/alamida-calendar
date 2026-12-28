@@ -124,7 +124,7 @@ const speichern = (alt: Personal, neu: Personal, onDaten: (x: AbwesenheitDaten) 
     const a = (alt.akte ?? {}) as Record<string, unknown>;
     const n = (neu.akte ?? {}) as Record<string, unknown>;
     for (const k of new Set([...Object.keys(a), ...Object.keys(n)])) if (JSON.stringify(a[k]) !== JSON.stringify(n[k])) akte[k] = n[k];
-    return { ...(alt.telefon !== neu.telefon ? { telefon: neu.telefon } : {}), akte: akte as AkteDaten };
+    return { ...(alt.telefon !== neu.telefon ? { telefon: neu.telefon } : {}), ...(alt.gruppe !== neu.gruppe ? { gruppe: neu.gruppe } : {}), akte: akte as AkteDaten };
   }).then(onDaten);
 };
 
@@ -462,6 +462,7 @@ export function AkteReiter({
             },
             af('funktion', 'Funktion', 'text', undefined, 'z. B. Bestatter, Träger, Reinigung'),
             af('vertrag', 'Vertrag', 'vertrag'),
+            { label: 'Gruppe im Monatsbericht', hinweis: 'leer = Standard', get: (q) => q.gruppe, set: (q, v) => ({ ...q, gruppe: v?.trim() || undefined }) },
           ]}
         />
         <EditKarte icon="⏳" titel="Fristen" {...k} felder={[af('probezeitBis', 'Probezeit bis', 'date'), af('befristetBis', 'Befristet bis', 'date')]} />
