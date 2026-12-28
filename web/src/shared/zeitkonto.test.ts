@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Abwesenheit, Personal } from './abwesenheit';
-import { altEintraegeLesen, berichtCsv, berichtNachtrag, entwurfPruefen, nachtragCsv, nachtragText, nachtragWerte, berichtGleich, berichtHinweis, andauerndText, zeitausgleich, berichtZeile, kalenderTage, monatPlus, monatsbericht, uebertrag, zeitkontoPruefen, type MonatsEintrag, type ZeitkontoDaten } from './zeitkonto';
+import { altEintraegeLesen, berichtCsv, berichtNachtrag, entwurfPruefen, nachtragCsv, nachtragText, nachtragWerte, berichtGleich, berichtHinweis, andauerndText, zeitausgleich, berichtZeile, imBericht, kalenderTage, monatPlus, monatsbericht, uebertrag, zeitkontoPruefen, type MonatsEintrag, type ZeitkontoDaten } from './zeitkonto';
 
 const p = (email: string, name: string, gruppe?: string, x: Partial<Personal> = {}): Personal => ({ email, name, gruppe, eintritt: '2024-01-01', tage: [8, 8, 8, 8, 8, 0, 0], ...x });
 const abw = (email: string, art: Abwesenheit['art'], von: string, bis: string, x: Partial<Abwesenheit> = {}): Abwesenheit => ({ id: von + art, email, art, von, bis, status: art === 'krank' ? 'gemeldet' : 'genehmigt', ...x });
@@ -85,6 +85,15 @@ describe('Berichtsarchiv', () => {
   it('Entwürfe zählen nicht im Bericht', () => {
     const d: ZeitkontoDaten = { eintraege: [], einstellungen: { verschiebungUe: 0, verschiebungAbw: 0 }, entwuerfe: [{ email: 'a@x.at', monat: '2026-10', werte: { ue: 5 } }] };
     expect(monatsbericht([p('a@x.at', 'Anna')], [], d, '2026-10')).toEqual([]);
+  });
+
+  it('Eintritt im Folgemonat: im Bericht, wenn Fehltage aus dem Folgemonat kommen', () => {
+    const neu = p('n@x.at', 'Neu', undefined, { eintritt: '2026-12-01' });
+    expect(imBericht(neu, '2026-11', { verschiebungUe: 0, verschiebungAbw: 1 })).toBe(true);
+    expect(imBericht(neu, '2026-11', { verschiebungUe: 0, verschiebungAbw: 0 })).toBe(false);
+    expect(imBericht(neu, '2026-10', { verschiebungUe: 0, verschiebungAbw: 1 })).toBe(false);
+    const alt = p('a@x.at', 'Alt', undefined, { austritt: '2026-11-30' });
+    expect(imBericht(alt, '2026-11', { verschiebungUe: 0, verschiebungAbw: 1 })).toBe(true);
   });
 
   it('Nachtrag: nachträglicher Krankenstand, neu abgeschlossene und entfallene Mitarbeiter', () => {
